@@ -932,15 +932,20 @@ async function loadCalendarEvents() {
           booking.arrival_date >= start &&
           booking.arrival_date <= end) {
         addCalendarEvent({
-          type:"booking",
-          kind:"arrival",
-          date:booking.arrival_date,
-          time:booking.arrival_time,
-          property_id:booking.property_id,
-          guest:booking.guest_label,
-          status:booking.status,
-          note:booking.note
-        });
+  type:"booking",
+  kind:"arrival",
+  date:booking.arrival_date,
+  time:booking.arrival_time,
+  arrival_date:booking.arrival_date,
+  arrival_time:booking.arrival_time,
+  departure_date:booking.departure_date,
+  departure_time:booking.departure_time,
+  property_id:booking.property_id,
+  guest:booking.guest_label,
+  source:booking.source,
+  status:booking.status,
+  note:booking.note
+});
       }
 
       if (booking.departure_date &&
