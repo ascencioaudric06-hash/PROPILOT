@@ -467,6 +467,31 @@ main {
   font-size:10px;
   color:var(--green);
 }
+  .booking-detail {
+  background:#ffffff;
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:16px;
+  margin-top:12px;
+  box-shadow:0 3px 12px rgba(0,0,0,0.07);
+}
+
+.booking-detail strong {
+  font-size:18px;
+  margin-bottom:10px;
+}
+
+.booking-detail small {
+  display:block;
+  font-size:13px;
+  padding:7px 0;
+  border-bottom:1px solid var(--border);
+  color:var(--text);
+}
+
+.booking-detail .status-label {
+  margin-bottom:10px;
+}
 .calendar-error {
   color:#a34636;
   background:#fff1ed;
@@ -854,7 +879,7 @@ function showEventDetails(event) {
     addTextElement(details,"h4","Détail de la réservation");
 
     const item = document.createElement("div");
-    item.className = "event-detail";
+item.className = "event-detail booking-detail";
 
     addTextElement(item,"strong",event.guest || "Voyageur");
 
