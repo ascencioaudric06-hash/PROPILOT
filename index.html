@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.2 | Property Management System</title>
+<title>PROPILOT V1.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -204,6 +204,105 @@ main {
   color:var(--muted);
   margin-top:5px;
 }
+.property-actions {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+.action-link {
+  display:inline-block;
+  text-decoration:none;
+  border:1px solid var(--border);
+  background:#f8f9f6;
+  color:var(--green);
+  border-radius:9px;
+  padding:9px 12px;
+  font-size:12px;
+  font-weight:650;
+}
+.cleaning-form {
+  display:grid;
+  gap:12px;
+  margin-bottom:18px;
+}
+.cleaning-form label {
+  font-size:12px;
+  font-weight:700;
+  color:var(--green);
+}
+.cleaning-form input,.cleaning-form select {
+  display:block;
+  width:100%;
+  margin-top:6px;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:#fff;
+  color:var(--text);
+  font:inherit;
+}
+.cleaning-card {
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:14px;
+  margin:12px 0;
+}
+.cleaning-card h4 {margin:0 0 5px;color:var(--green)}
+.cleaning-meta {
+  font-size:12px;
+  color:var(--muted);
+  line-height:1.6;
+}
+.progress-track {
+  height:8px;
+  background:#edf0eb;
+  border-radius:20px;
+  overflow:hidden;
+  margin:10px 0 5px;
+}
+.progress-fill {
+  height:100%;
+  background:var(--gold);
+  width:0;
+}
+.task-row {
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  padding:10px 0;
+  border-bottom:1px solid var(--border);
+  font-size:13px;
+}
+.task-row input {
+  width:18px;
+  height:18px;
+  accent-color:var(--green);
+  flex:none;
+  margin:0;
+}
+.task-row small {
+  display:block;
+  color:var(--muted);
+  font-size:10px;
+  margin-top:3px;
+}
+.cleaning-status {
+  display:inline-block;
+  border-radius:14px;
+  background:#edf0eb;
+  color:var(--green);
+  padding:4px 8px;
+  font-size:10px;
+  font-weight:700;
+}
+.form-message {
+  font-size:12px;
+  line-height:1.5;
+  margin:8px 0;
+  color:var(--green2);
+}
+.form-message.error {color:#b34343}
 .empty {color:var(--muted);font-size:13px;line-height:1.6}
 .bottom {
   position:fixed;
@@ -325,7 +424,11 @@ main {
   font-size:13px;
 }
 .event-detail:last-child {border-bottom:0}
-.event-detail strong {display:block;color:var(--green);margin-bottom:4px}
+.event-detail strong {
+  display:block;
+  color:var(--green);
+  margin-bottom:4px;
+}
 .event-detail small {color:var(--muted);line-height:1.5}
 .status-label {
   display:inline-block;
@@ -401,7 +504,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -585,25 +688,27 @@ function addTextElement(parent, tag, value, className) {
   return element;
 }
 
+/* LOGEMENTS ET GPS */
+
 async function showProperties() {
   $("contentTitle").textContent = "Mes logements";
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  const {data, error} = await db
+  const {data,error} = await db
     .from("properties")
-    .select("id, name, address, description")
+    .select("id,name,address,description")
     .order("name");
 
   if (error) {
-    addTextElement(panel, "p",
+    addTextElement(panel,"p",
       "Impossible de charger les logements pour le moment. Vérifiez les autorisations de votre compte.",
       "empty");
     return;
   }
 
-  if (!data || data.length === 0) {
-    addTextElement(panel, "p",
+  if (!data || !data.length) {
+    addTextElement(panel,"p",
       "Aucun logement n'est encore accessible à ce compte. Vous pourrez retrouver ici les logements qui vous seront attribués.",
       "empty");
     return;
@@ -612,11 +717,40 @@ async function showProperties() {
   data.forEach(property => {
     const item = document.createElement("div");
     item.className = "property";
-    addTextElement(item, "strong", property.name || "Logement");
-    addTextElement(item, "small", property.address || "Adresse non renseignée");
+
+    addTextElement(item,"strong",property.name || "Logement");
+    addTextElement(item,"small",property.address || "Adresse non renseignée");
+
     if (property.description) {
-      addTextElement(item, "small", property.description);
+      addTextElement(item,"small",property.description);
     }
+
+    const actions = document.createElement("div");
+    actions.className = "property-actions";
+
+    if (property.address && property.address.trim()) {
+      const address = encodeURIComponent(property.address.trim());
+
+      const apple = document.createElement("a");
+      apple.className = "action-link";
+      apple.href = "https://maps.apple.com/?daddr=" + address;
+      apple.target = "_blank";
+      apple.rel = "noopener";
+      apple.textContent = "⌖ Ouvrir dans Plans";
+      actions.appendChild(apple);
+
+      const waze = document.createElement("a");
+      waze.className = "action-link";
+      waze.href = "https://waze.com/ul?q=" + address + "&navigate=yes";
+      waze.target = "_blank";
+      waze.rel = "noopener";
+      waze.textContent = "➤ Ouvrir dans Waze";
+      actions.appendChild(waze);
+    } else {
+      addTextElement(actions,"small","Ajoutez une adresse pour activer le GPS.");
+    }
+
+    item.appendChild(actions);
     panel.appendChild(item);
   });
 }
@@ -681,35 +815,32 @@ function showEventDetails(event) {
   const details = $("calendarDetails");
   details.replaceChildren();
 
-  addTextElement(details, "h4", eventTitle(event));
+  addTextElement(details,"h4",eventTitle(event));
 
   const item = document.createElement("div");
   item.className = "event-detail";
 
-  addTextElement(item, "strong", eventLabel(event));
-  addTextElement(item, "small",
-    "Logement : " + propertyName(event.property_id));
-
-  addTextElement(item, "small",
-    "Date : " + formatDate(event.date));
+  addTextElement(item,"strong",eventLabel(event));
+  addTextElement(item,"small","Logement : " + propertyName(event.property_id));
+  addTextElement(item,"small","Date : " + formatDate(event.date));
 
   if (event.guest) {
-    addTextElement(item, "small", "Voyageur : " + event.guest);
+    addTextElement(item,"small","Voyageur : " + event.guest);
   }
   if (event.scope) {
-    addTextElement(item, "small", "Type de ménage : " + event.scope);
+    addTextElement(item,"small","Type de ménage : " + event.scope);
   }
   if (event.category) {
-    addTextElement(item, "small", "Catégorie : " + event.category);
+    addTextElement(item,"small","Catégorie : " + event.category);
   }
   if (event.description) {
-    addTextElement(item, "small", "Description : " + event.description);
+    addTextElement(item,"small","Description : " + event.description);
   }
   if (event.note) {
-    addTextElement(item, "small", "Note : " + event.note);
+    addTextElement(item,"small","Note : " + event.note);
   }
   if (event.status) {
-    addTextElement(item, "span", event.status, "status-label");
+    addTextElement(item,"span",event.status,"status-label");
   }
 
   details.appendChild(item);
@@ -729,23 +860,23 @@ async function loadCalendarEvents() {
 
   const results = await Promise.all([
     db.from("properties")
-      .select("id, name")
+      .select("id,name")
       .order("name"),
 
     db.from("bookings")
-      .select("id, property_id, guest_label, arrival_date, departure_date, source, status, note")
-      .lte("arrival_date", end)
-      .gte("departure_date", start),
+      .select("id,property_id,guest_label,arrival_date,departure_date,source,status,note")
+      .lte("arrival_date",end)
+      .gte("departure_date",start),
 
     db.from("cleaning_jobs")
-      .select("id, property_id, booking_id, title, cleaning_scope, scheduled_at, assigned_to, status, completed_at, created_by")
-      .gte("scheduled_at", start + "T00:00:00")
-      .lt("scheduled_at", nextMonth + "T00:00:00"),
+      .select("id,property_id,booking_id,title,cleaning_scope,scheduled_at,assigned_to,status,completed_at,created_by")
+      .gte("scheduled_at",start + "T00:00:00")
+      .lt("scheduled_at",nextMonth + "T00:00:00"),
 
     db.from("interventions")
-      .select("id, property_id, title, category, description, priority, status, schedule_at, assigned_to, completed_at, cost, note, created_by")
-      .gte("schedule_at", start + "T00:00:00")
-      .lt("schedule_at", nextMonth + "T00:00:00")
+      .select("id,property_id,title,category,description,priority,status,schedule_at,assigned_to,completed_at,cost,note,created_by")
+      .gte("schedule_at",start + "T00:00:00")
+      .lt("schedule_at",nextMonth + "T00:00:00")
   ]);
 
   const propertyResult = results[0];
@@ -791,7 +922,7 @@ async function loadCalendarEvents() {
     cleaningResult.data.forEach(job => {
       addCalendarEvent({
         type:"cleaning",
-        date:job.scheduled_at ? job.scheduled_at.slice(0, 10) : null,
+        date:job.scheduled_at ? job.scheduled_at.slice(0,10) : null,
         property_id:job.property_id,
         title:job.title,
         scope:job.cleaning_scope,
@@ -804,7 +935,7 @@ async function loadCalendarEvents() {
     interventionResult.data.forEach(job => {
       addCalendarEvent({
         type:"intervention",
-        date:job.schedule_at ? job.schedule_at.slice(0, 10) : null,
+        date:job.schedule_at ? job.schedule_at.slice(0,10) : null,
         property_id:job.property_id,
         title:job.title,
         category:job.category,
@@ -827,7 +958,7 @@ async function loadCalendarEvents() {
   errorBox.replaceChildren();
 
   if (errors.length) {
-    addTextElement(errorBox, "div",
+    addTextElement(errorBox,"div",
       "Certains éléments n'ont pas pu être chargés : " + errors.join(" | "),
       "calendar-error");
   }
@@ -840,10 +971,10 @@ function renderCalendar() {
   const toolbar = document.createElement("div");
   toolbar.className = "calendar-toolbar";
 
-  const previous = addTextElement(toolbar, "button", "‹");
+  const previous = addTextElement(toolbar,"button","‹");
   previous.type = "button";
-  previous.setAttribute("aria-label", "Mois précédent");
-  previous.addEventListener("click", () => {
+  previous.setAttribute("aria-label","Mois précédent");
+  previous.addEventListener("click",() => {
     calendarMonth = new Date(
       calendarMonth.getFullYear(),
       calendarMonth.getMonth() - 1,
@@ -852,17 +983,17 @@ function renderCalendar() {
     loadCalendarEvents();
   });
 
-  addTextElement(toolbar, "div",
-    calendarMonth.toLocaleDateString("fr-FR", {
+  addTextElement(toolbar,"div",
+    calendarMonth.toLocaleDateString("fr-FR",{
       month:"long",
       year:"numeric"
     }),
     "month-label");
 
-  const next = addTextElement(toolbar, "button", "›");
+  const next = addTextElement(toolbar,"button","›");
   next.type = "button";
-  next.setAttribute("aria-label", "Mois suivant");
-  next.addEventListener("click", () => {
+  next.setAttribute("aria-label","Mois suivant");
+  next.addEventListener("click",() => {
     calendarMonth = new Date(
       calendarMonth.getFullYear(),
       calendarMonth.getMonth() + 1,
@@ -873,11 +1004,11 @@ function renderCalendar() {
 
   panel.appendChild(toolbar);
 
-  const todayButton = addTextElement(panel, "button", "Aujourd'hui");
+  const todayButton = addTextElement(panel,"button","Aujourd'hui");
   todayButton.type = "button";
   todayButton.style.cssText =
     "border:1px solid #e7e9e3;background:white;color:#1d5546;border-radius:8px;padding:7px 10px;font-size:12px;margin-bottom:10px;";
-  todayButton.addEventListener("click", () => {
+  todayButton.addEventListener("click",() => {
     calendarMonth = new Date();
     loadCalendarEvents();
   });
@@ -892,8 +1023,8 @@ function renderCalendar() {
   ].forEach(([className,label]) => {
     const item = document.createElement("div");
     item.className = "legend-item";
-    addTextElement(item, "span", "", "dot " + className);
-    addTextElement(item, "span", label);
+    addTextElement(item,"span","","dot " + className);
+    addTextElement(item,"span",label);
     legend.appendChild(item);
   });
 
@@ -903,14 +1034,14 @@ function renderCalendar() {
   grid.className = "calendar-grid";
 
   ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].forEach(day => {
-    addTextElement(grid, "div", day, "weekday");
+    addTextElement(grid,"div",day,"weekday");
   });
 
   const year = calendarMonth.getFullYear();
   const month = calendarMonth.getMonth();
-  const first = new Date(year, month, 1);
+  const first = new Date(year,month,1);
   const offset = (first.getDay() + 6) % 7;
-  const start = new Date(year, month, 1 - offset);
+  const start = new Date(year,month,1 - offset);
   const today = dateKey(new Date());
 
   for (let i = 0; i < 42; i++) {
@@ -926,11 +1057,11 @@ function renderCalendar() {
     if (date.getMonth() !== month) cell.classList.add("other-month");
     if (key === today) cell.classList.add("today");
 
-    addTextElement(cell, "div", String(date.getDate()), "day-number");
+    addTextElement(cell,"div",String(date.getDate()),"day-number");
 
     const events = calendarEvents.filter(event => event.date === key);
 
-    events.slice(0, 3).forEach(event => {
+    events.slice(0,3).forEach(event => {
       const chip = addTextElement(
         cell,
         "button",
@@ -939,11 +1070,11 @@ function renderCalendar() {
       );
       chip.type = "button";
       chip.title = eventTitle(event);
-      chip.addEventListener("click", () => showEventDetails(event));
+      chip.addEventListener("click",() => showEventDetails(event));
     });
 
     if (events.length > 3) {
-      addTextElement(cell, "div",
+      addTextElement(cell,"div",
         "+" + (events.length - 3) + " autres",
         "event-more");
     }
@@ -956,22 +1087,22 @@ function renderCalendar() {
   const details = document.createElement("div");
   details.id = "calendarDetails";
   details.className = "calendar-details";
-  addTextElement(details, "h4", "Détails des événements");
+  addTextElement(details,"h4","Détails des événements");
 
   const todayEvents = calendarEvents.filter(event => event.date === today);
 
   if (todayEvents.length) {
     todayEvents.forEach(event => {
-      const item = addTextElement(details, "div", "", "event-detail");
-      const button = addTextElement(item, "button",
+      const item = addTextElement(details,"div","","event-detail");
+      const button = addTextElement(item,"button",
         eventTitle(event) + " · " + propertyName(event.property_id));
       button.type = "button";
       button.style.cssText =
         "border:0;background:none;color:#1d5546;padding:0;text-align:left;font-weight:650;";
-      button.addEventListener("click", () => showEventDetails(event));
+      button.addEventListener("click",() => showEventDetails(event));
     });
   } else {
-    addTextElement(details, "p",
+    addTextElement(details,"p",
       "Touchez un événement dans le calendrier pour consulter ses détails.",
       "empty");
   }
@@ -985,7 +1116,7 @@ async function showCalendar() {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  addTextElement(panel, "p", "Chargement du calendrier...", "empty");
+  addTextElement(panel,"p","Chargement du calendrier...","empty");
 
   const calendarPanel = document.createElement("div");
   calendarPanel.id = "calendarPanel";
@@ -998,29 +1129,359 @@ async function showCalendar() {
   await loadCalendarEvents();
 }
 
+/* MODULE MENAGES */
+
+const cleaningTemplates = {
+  Villa: [
+    ["Intérieur","Intérieur complet de la villa"],
+    ["Sanitaires","Nettoyage des sanitaires"],
+    ["Cuisine","Cuisine et électroménager"],
+    ["Chambres","Chambres et literie"],
+    ["Extérieurs","Terrasses et accès"],
+    ["Extérieurs","Souffleur et nettoyage des extérieurs"],
+    ["Extérieurs","Mobilier extérieur"],
+    ["Équipements","Piscine et jacuzzi si présents"]
+  ],
+  Chalet: [
+    ["Intérieur","Intérieur complet du chalet"],
+    ["Sanitaires","Nettoyage des sanitaires"],
+    ["Cuisine","Cuisine"],
+    ["Chambres","Chambres et literie"],
+    ["Extérieurs","Petite entrée et extérieur du chalet"]
+  ]
+};
+
+let cleaningProperties = [];
+let cleaningJobs = [];
+let currentUserName = "Utilisateur";
+
+function cleaningMessage(message,isError = false) {
+  const box = $("cleaningMessage");
+  if (box) {
+    box.textContent = message;
+    box.className = isError ? "form-message error" : "form-message";
+  }
+}
+
+async function loadCleaning() {
+  $("contentTitle").textContent = "Ménages";
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+  addTextElement(panel,"p","Chargement des missions de ménage...","empty");
+
+  const [propertyResult,jobResult,profileResult] = await Promise.all([
+    db.from("properties").select("id,name").order("name"),
+    db.from("cleaning_jobs")
+      .select("id,property_id,title,cleaning_scope,scheduled_at,assigned_to,status,completed_at")
+      .order("scheduled_at",{ascending:false}),
+    db.from("profiles")
+      .select("full_name")
+      .eq("id",currentUser.id)
+      .maybeSingle()
+  ]);
+
+  if (profileResult.data?.full_name) {
+    currentUserName = profileResult.data.full_name;
+  }
+
+  if (propertyResult.error || jobResult.error) {
+    panel.replaceChildren();
+    addTextElement(panel,"p",
+      "Impossible de charger les ménages : " +
+      (propertyResult.error?.message || jobResult.error?.message),
+      "empty");
+    return;
+  }
+
+  cleaningProperties = propertyResult.data || [];
+  cleaningJobs = jobResult.data || [];
+  renderCleaning();
+}
+
+function renderCleaning() {
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  const form = document.createElement("form");
+  form.className = "cleaning-form panel";
+  addTextElement(form,"h3","Nouvelle mission de ménage");
+
+  const propertyLabel = document.createElement("label");
+  propertyLabel.textContent = "Logement";
+
+  const propertySelect = document.createElement("select");
+  propertySelect.required = true;
+
+  cleaningProperties.forEach(property => {
+    const option = document.createElement("option");
+    option.value = property.id;
+    option.textContent = property.name;
+    propertySelect.appendChild(option);
+  });
+
+  propertyLabel.appendChild(propertySelect);
+  form.appendChild(propertyLabel);
+
+  const scopeLabel = document.createElement("label");
+  scopeLabel.textContent = "Type de logement";
+
+  const scopeSelect = document.createElement("select");
+  ["Villa","Chalet"].forEach(scope => {
+    const option = document.createElement("option");
+    option.value = scope;
+    option.textContent = scope;
+    scopeSelect.appendChild(option);
+  });
+
+  scopeLabel.appendChild(scopeSelect);
+  form.appendChild(scopeLabel);
+
+  const dateLabel = document.createElement("label");
+  dateLabel.textContent = "Date et heure prévues";
+
+  const dateInput = document.createElement("input");
+  dateInput.type = "datetime-local";
+  dateInput.required = true;
+  dateInput.value = new Date(
+    Date.now() - new Date().getTimezoneOffset() * 60000
+  ).toISOString().slice(0,16);
+
+  dateLabel.appendChild(dateInput);
+  form.appendChild(dateLabel);
+
+  const submit = addTextElement(form,"button","Créer la mission");
+  submit.type = "submit";
+  submit.className = "primary";
+  submit.style.width = "auto";
+
+  const message = addTextElement(form,"div","","form-message");
+  message.id = "cleaningMessage";
+
+  form.addEventListener("submit",async event => {
+    event.preventDefault();
+
+    if (!cleaningProperties.length) {
+      cleaningMessage("Aucun logement accessible.",true);
+      return;
+    }
+
+    submit.disabled = true;
+    cleaningMessage("Création de la mission...");
+
+    const scope = scopeSelect.value;
+
+    const {data:job,error:jobError} = await db
+      .from("cleaning_jobs")
+      .insert({
+        property_id:propertySelect.value,
+        title:"Ménage " + scope,
+        cleaning_scope:scope,
+        scheduled_at:new Date(dateInput.value).toISOString(),
+        status:"À faire",
+        created_by:currentUser.id
+      })
+      .select("id")
+      .single();
+
+    if (jobError) {
+      cleaningMessage("Création refusée par Supabase : " + jobError.message,true);
+      submit.disabled = false;
+      return;
+    }
+
+    const tasks = cleaningTemplates[scope].map((task,index) => ({
+      job_id:job.id,
+      category:task[0],
+      label:task[1],
+      is_required:true,
+      is_completed:false,
+      sort_order:index + 1
+    }));
+
+    const {error:taskError} = await db
+      .from("cleaning_tasks")
+      .insert(tasks);
+
+    if (taskError) {
+      cleaningMessage(
+        "Mission créée, mais checklist non enregistrée : " + taskError.message,
+        true
+      );
+      submit.disabled = false;
+      await loadCleaning();
+      return;
+    }
+
+    await loadCleaning();
+  });
+
+  panel.appendChild(form);
+
+  addTextElement(panel,"h3","Missions de ménage","section-title");
+
+  if (!cleaningJobs.length) {
+    addTextElement(panel,"p",
+      "Aucune mission pour le moment. Créez votre première mission ci-dessus.",
+      "empty");
+    return;
+  }
+
+  cleaningJobs.forEach(job => {
+    const card = document.createElement("section");
+    card.className = "cleaning-card";
+
+    addTextElement(card,"h4",job.title || "Mission de ménage");
+
+    const property = cleaningProperties.find(
+      item => item.id === job.property_id
+    );
+
+    addTextElement(card,"div",
+      (property?.name || "Logement") + " · " +
+      (job.scheduled_at
+        ? new Date(job.scheduled_at).toLocaleString("fr-FR")
+        : "Date à définir"),
+      "cleaning-meta");
+
+    addTextElement(card,"div",
+      "Checklist " + (job.cleaning_scope === "Chalet" ? "Chalet" : "Villa"),
+      "cleaning-meta");
+
+    const taskArea = document.createElement("div");
+    addTextElement(taskArea,"p","Chargement de la checklist...","empty");
+    card.appendChild(taskArea);
+    panel.appendChild(card);
+
+    loadCleaningTasks(job,taskArea);
+  });
+}
+
+async function loadCleaningTasks(job,taskArea) {
+  const {data:tasks,error} = await db
+    .from("cleaning_tasks")
+    .select("job_id,category,label,is_required,is_completed,completed_by,completed_at,sort_order")
+    .eq("job_id",job.id)
+    .order("sort_order",{ascending:true});
+
+  taskArea.replaceChildren();
+
+  if (error) {
+    addTextElement(taskArea,"p",
+      "Checklist indisponible : " + error.message,
+      "empty");
+    return;
+  }
+
+  if (!tasks || !tasks.length) {
+    addTextElement(taskArea,"p",
+      "Aucune tâche enregistrée pour cette mission.",
+      "empty");
+    return;
+  }
+
+  const done = tasks.filter(task => task.is_completed).length;
+  const percent = Math.round(done / tasks.length * 100);
+
+  addTextElement(taskArea,"div",
+    percent + "% terminé · " + done + "/" + tasks.length + " tâches");
+
+  const track = document.createElement("div");
+  track.className = "progress-track";
+
+  const fill = document.createElement("div");
+  fill.className = "progress-fill";
+  fill.style.width = percent + "%";
+
+  track.appendChild(fill);
+  taskArea.appendChild(track);
+
+  const status = percent === 100
+    ? "Terminé"
+    : percent > 0 ? "En cours" : "À faire";
+
+  addTextElement(taskArea,"span",status,"cleaning-status");
+
+  tasks.forEach(task => {
+    const row = document.createElement("label");
+    row.className = "task-row";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = !!task.is_completed;
+
+    const textBox = document.createElement("span");
+    textBox.textContent = task.label || "Tâche";
+
+    if (task.completed_by || task.completed_at) {
+      const detail = document.createElement("small");
+      detail.textContent = [
+        task.completed_by
+          ? (task.completed_by === currentUser.id
+              ? currentUserName
+              : "Validé par un membre")
+          : "",
+        task.completed_at
+          ? new Date(task.completed_at).toLocaleString("fr-FR")
+          : ""
+      ].filter(Boolean).join(" · ");
+
+      textBox.appendChild(detail);
+    }
+
+    row.appendChild(checkbox);
+    row.appendChild(textBox);
+    taskArea.appendChild(row);
+
+    checkbox.addEventListener("change",async () => {
+      checkbox.disabled = true;
+      const checked = checkbox.checked;
+
+      const {error:updateError} = await db
+        .from("cleaning_tasks")
+        .update({
+          is_completed:checked,
+          completed_by:checked ? currentUser.id : null,
+          completed_at:checked ? new Date().toISOString() : null
+        })
+        .eq("job_id",job.id)
+        .eq("category",task.category)
+        .eq("label",task.label);
+
+      if (updateError) {
+        checkbox.checked = !checked;
+        alert("Impossible d'enregistrer cette tâche : " + updateError.message);
+        checkbox.disabled = false;
+        return;
+      }
+
+      await loadCleaningTasks(job,taskArea);
+    });
+  });
+}
+
 function showModule(module) {
+  if (module === "cleaning") {
+    loadCleaning();
+    return;
+  }
+
   const titles = {
-    cleaning:"Ménages",
     interventions:"Interventions",
     rates:"Tarifs et propositions",
     finance:"Finances"
   };
 
   $("contentTitle").textContent = titles[module] || "PROPILOT";
-
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  addTextElement(
-    panel,
-    "p",
+  addTextElement(panel,"p",
     "Cette rubrique sera activée dans les prochaines étapes de développement de PROPILOT.",
-    "empty"
-  );
+    "empty");
 }
 
 document.querySelectorAll("[data-module]").forEach(button => {
-  button.addEventListener("click", () => {
+  button.addEventListener("click",() => {
     const module = button.dataset.module;
 
     if (module === "properties") {
@@ -1033,14 +1494,14 @@ document.querySelectorAll("[data-module]").forEach(button => {
   });
 });
 
-$("logoutButton").addEventListener("click", async () => {
+$("logoutButton").addEventListener("click",async () => {
   await db.auth.signOut();
   currentUser = null;
   $("appScreen").classList.add("hidden");
   $("authScreen").classList.remove("hidden");
 });
 
-db.auth.onAuthStateChange((event, session) => {
+db.auth.onAuthStateChange((event,session) => {
   if (event === "SIGNED_OUT") {
     $("appScreen").classList.add("hidden");
     $("authScreen").classList.remove("hidden");
