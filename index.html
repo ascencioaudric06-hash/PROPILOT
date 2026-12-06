@@ -1,0 +1,596 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#123c32">
+<title>PROPILOT | Property Management System</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+:root {
+  --green: #123c32;
+  --green2: #1d5546;
+  --gold: #c9ad76;
+  --cream: #f6f5f0;
+  --white: #ffffff;
+  --text: #25332e;
+  --muted: #84918a;
+  --border: #e7e9e3;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--cream);
+  color: var(--text);
+}
+button, input { font: inherit; }
+button { cursor: pointer; }
+.hidden { display: none !important; }
+
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(145deg, #102f28, #1d5546);
+}
+.auth-card {
+  background: white;
+  width: 100%;
+  max-width: 410px;
+  padding: 34px 26px;
+  border-radius: 22px;
+  box-shadow: 0 20px 60px #0003;
+}
+.brand {
+  text-align: center;
+  margin-bottom: 30px;
+}
+.compass {
+  color: var(--gold);
+  font-size: 43px;
+  line-height: 1;
+}
+.brand h1 {
+  margin: 12px 0 4px;
+  color: var(--green);
+  letter-spacing: 4px;
+  font-size: 27px;
+}
+.brand p {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #9a8a69;
+}
+.auth-card h2 {
+  font-size: 21px;
+  margin-bottom: 8px;
+}
+.subtitle {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 24px;
+}
+.field { margin-bottom: 16px; }
+.field label {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+.field input {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: #fafbf9;
+  border-radius: 10px;
+  padding: 14px;
+  outline: none;
+}
+.field input:focus { border-color: var(--gold); }
+.primary {
+  width: 100%;
+  border: 0;
+  background: var(--green);
+  color: white;
+  padding: 15px;
+  border-radius: 10px;
+  font-weight: 650;
+}
+.primary:disabled { opacity: .6; }
+.secondary {
+  background: none;
+  border: 0;
+  color: var(--green2);
+  font-weight: 600;
+  padding: 14px 0 0;
+  width: 100%;
+}
+.message {
+  margin-top: 15px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--green2);
+  overflow-wrap: anywhere;
+}
+.error { color: #b34343; }
+
+.app-header {
+  background: var(--green);
+  color: white;
+  padding: 19px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.header-brand {
+  font-size: 19px;
+  letter-spacing: 3px;
+  font-weight: 750;
+}
+.header-brand span { color: var(--gold); }
+.header-sub {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: #d7c49b;
+  margin-top: 4px;
+}
+.logout {
+  background: transparent;
+  border: 1px solid #ffffff55;
+  color: white;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+main {
+  max-width: 900px;
+  margin: auto;
+  padding: 24px 18px 110px;
+}
+.welcome { margin-bottom: 23px; }
+.welcome small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.welcome h2 {
+  color: var(--green);
+  font-size: 25px;
+  margin: 6px 0;
+}
+.role {
+  display: inline-block;
+  background: #e8eee8;
+  color: var(--green);
+  border-radius: 20px;
+  padding: 6px 11px;
+  font-size: 11px;
+  margin-top: 7px;
+}
+.section-title {
+  color: var(--green);
+  font-size: 17px;
+  margin: 25px 0 14px;
+}
+.modules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.module {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 18px 14px;
+  text-align: left;
+  min-height: 112px;
+  color: var(--text);
+}
+.module:active { transform: scale(.98); }
+.module-icon {
+  font-size: 24px;
+  margin-bottom: 11px;
+}
+.module strong {
+  display: block;
+  font-size: 14px;
+  color: var(--green);
+}
+.module small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 5px;
+}
+.panel {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 18px;
+  margin-top: 15px;
+}
+.property {
+  border-bottom: 1px solid var(--border);
+  padding: 13px 0;
+}
+.property:last-child { border-bottom: 0; }
+.property strong { color: var(--green); }
+.property small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.empty {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.bottom {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  border-top: 1px solid var(--border);
+  padding: 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+</style>
+</head>
+
+<body>
+
+<section class="auth-screen" id="authScreen">
+  <div class="auth-card">
+    <div class="brand">
+      <div class="compass">✥</div>
+      <h1>PROPILOT</h1>
+      <p>PROPERTY MANAGEMENT SYSTEM</p>
+    </div>
+
+    <h2 id="authTitle">Bienvenue</h2>
+    <div class="subtitle" id="authSubtitle">
+      Connectez-vous à votre espace de gestion.
+    </div>
+
+    <form id="authForm">
+      <div class="field">
+        <label for="email">Adresse e-mail</label>
+        <input id="email" type="email" autocomplete="email"
+          placeholder="exemple@email.com" required>
+      </div>
+
+      <div class="field">
+        <label for="password">Mot de passe</label>
+        <input id="password" type="password"
+          autocomplete="current-password"
+          placeholder="Votre mot de passe" required>
+      </div>
+
+      <button class="primary" id="authButton" type="submit">
+        Se connecter
+      </button>
+    </form>
+
+    <button class="secondary" id="toggleMode" type="button">
+      Créer un compte
+    </button>
+    <button class="secondary" id="forgotPassword" type="button">
+      Mot de passe oublié ?
+    </button>
+    <div id="authMessage" class="message" role="status"></div>
+  </div>
+</section>
+
+<section id="appScreen" class="hidden">
+  <header class="app-header">
+    <div>
+      <div class="header-brand">PRO<span>PILOT</span></div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM</div>
+    </div>
+    <button class="logout" id="logoutButton">Déconnexion</button>
+  </header>
+
+  <main>
+    <section class="welcome">
+      <small>VOTRE ESPACE DE GESTION</small>
+      <h2 id="welcomeName">Bienvenue</h2>
+      <span class="role" id="userRole">Membre</span>
+    </section>
+
+    <h3 class="section-title">Votre tableau de bord</h3>
+
+    <section class="modules">
+      <button class="module" data-module="properties">
+        <div class="module-icon">⌂</div>
+        <strong>Mes logements</strong>
+        <small>Consulter les propriétés</small>
+      </button>
+
+      <button class="module" data-module="calendar">
+        <div class="module-icon">▦</div>
+        <strong>Calendrier</strong>
+        <small>Arrivées et interventions</small>
+      </button>
+
+      <button class="module" data-module="cleaning">
+        <div class="module-icon">✧</div>
+        <strong>Ménages</strong>
+        <small>Suivi des prestations</small>
+      </button>
+
+      <button class="module" data-module="interventions">
+        <div class="module-icon">⚒</div>
+        <strong>Interventions</strong>
+        <small>Travaux et maintenance</small>
+      </button>
+
+      <button class="module" data-module="rates">
+        <div class="module-icon">€</div>
+        <strong>Tarifs</strong>
+        <small>Prestations et propositions</small>
+      </button>
+
+      <button class="module" data-module="finance">
+        <div class="module-icon">◈</div>
+        <strong>Finances</strong>
+        <small>Suivi des règlements</small>
+      </button>
+    </section>
+
+    <h3 class="section-title" id="contentTitle">Mes logements</h3>
+    <section class="panel" id="contentPanel">
+      <div class="empty">Chargement de vos logements...</div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    PROPILOT · GARDONS LE CONTRÔLE
+  </footer>
+</section>
+
+<script>
+const SUPABASE_URL = "https://ditzctswtspxzupwcocl.supabase.co";
+const SUPABASE_KEY = "sb_publishable_PeGyyVmJXM0KT2zi9q4KiA_Flol8hEH";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+let signupMode = false;
+let currentUser = null;
+
+function showMessage(message, isError = false) {
+  $("authMessage").textContent = message;
+  $("authMessage").className = isError
+    ? "message error" : "message";
+}
+
+function setLoading(loading) {
+  $("authButton").disabled = loading;
+  $("authButton").textContent = loading
+    ? "Veuillez patienter..." 
+    : signupMode ? "Créer mon compte" : "Se connecter";
+}
+
+$("toggleMode").addEventListener("click", () => {
+  signupMode = !signupMode;
+  $("authTitle").textContent =
+    signupMode ? "Créer votre compte" : "Bienvenue";
+  $("authSubtitle").textContent =
+    signupMode
+      ? "Créez votre accès personnel à PROPILOT."
+      : "Connectez-vous à votre espace de gestion.";
+  $("authButton").textContent =
+    signupMode ? "Créer mon compte" : "Se connecter";
+  $("toggleMode").textContent =
+    signupMode ? "J'ai déjà un compte" : "Créer un compte";
+  $("forgotPassword").classList.toggle("hidden", signupMode);
+  showMessage("");
+});
+
+$("authForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  setLoading(true);
+  showMessage("");
+
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  try {
+    let result;
+
+    if (signupMode) {
+      result = await db.auth.signUp({ email, password });
+    } else {
+      result = await db.auth.signInWithPassword({ email, password });
+    }
+
+    if (result.error) throw result.error;
+
+    if (signupMode && !result.data.session) {
+      showMessage(
+        "Compte créé ! Consultez votre boîte e-mail pour confirmer votre adresse avant de vous connecter."
+      );
+    } else if (result.data.session) {
+      await openApp(result.data.user);
+    }
+  } catch (error) {
+    showMessage(error.message || "Une erreur est survenue.", true);
+  } finally {
+    setLoading(false);
+  }
+});
+
+$("forgotPassword").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+
+  if (!email) {
+    showMessage("Saisissez d'abord votre adresse e-mail.", true);
+    return;
+  }
+
+  const { error } = await db.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin
+  });
+
+  showMessage(
+    error ? error.message :
+    "Si cette adresse possède un compte, un e-mail de réinitialisation sera envoyé.",
+    !!error
+  );
+});
+
+async function openApp(user) {
+  currentUser = user;
+  $("authScreen").classList.add("hidden");
+  $("appScreen").classList.remove("hidden");
+
+  $("welcomeName").textContent =
+    user.email || "Bienvenue";
+
+  $("userRole").textContent = "Membre";
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("full_name")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profile?.full_name) {
+    $("welcomeName").textContent = profile.full_name;
+  }
+
+  const { data: isAdmin, error: adminError } =
+    await db.rpc("is_app_admin");
+
+  if (!adminError && isAdmin === true) {
+    $("userRole").textContent = "Administrateur";
+  }
+
+  await showProperties();
+}
+
+function addTextElement(parent, tag, value, className) {
+  const element = document.createElement(tag);
+  element.textContent = value || "";
+  if (className) element.className = className;
+  parent.appendChild(element);
+  return element;
+}
+
+async function showProperties() {
+  $("contentTitle").textContent = "Mes logements";
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  const { data, error } = await db
+    .from("properties")
+    .select("id, name, address, description")
+    .order("name");
+
+  if (error) {
+    addTextElement(
+      panel, "p",
+      "Impossible de charger les logements pour le moment. Vérifiez les autorisations de votre compte.",
+      "empty"
+    );
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    addTextElement(
+      panel, "p",
+      "Aucun logement n'est encore accessible à ce compte. Vous pourrez retrouver ici les logements qui vous seront attribués.",
+      "empty"
+    );
+    return;
+  }
+
+  data.forEach(property => {
+    const item = document.createElement("div");
+    item.className = "property";
+
+    addTextElement(item, "strong", property.name || "Logement");
+    addTextElement(item, "small", property.address || "Adresse non renseignée");
+
+    if (property.description) {
+      addTextElement(item, "small", property.description);
+    }
+
+    panel.appendChild(item);
+  });
+}
+
+function showModule(module) {
+  const titles = {
+    properties: "Mes logements",
+    calendar: "Calendrier partagé",
+    cleaning: "Ménages",
+    interventions: "Interventions",
+    rates: "Tarifs et propositions",
+    finance: "Finances"
+  };
+
+  $("contentTitle").textContent = titles[module] || "PROPILOT";
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  addTextElement(
+    panel,
+    "p",
+    "Cette rubrique sera activée dans les prochaines étapes de développement de PROPILOT.",
+    "empty"
+  );
+}
+
+document.querySelectorAll("[data-module]").forEach(button => {
+  button.addEventListener("click", () => {
+    const module = button.dataset.module;
+
+    if (module === "properties") {
+      showProperties();
+    } else {
+      showModule(module);
+    }
+  });
+});
+
+$("logoutButton").addEventListener("click", async () => {
+  await db.auth.signOut();
+  currentUser = null;
+  $("appScreen").classList.add("hidden");
+  $("authScreen").classList.remove("hidden");
+});
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT") {
+    $("appScreen").classList.add("hidden");
+    $("authScreen").classList.remove("hidden");
+  }
+});
+
+async function initialize() {
+  const { data } = await db.auth.getSession();
+
+  if (data.session) {
+    await openApp(data.session.user);
+  }
+}
+
+initialize();
+</script>
+
+</body>
+</html>
