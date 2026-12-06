@@ -901,7 +901,7 @@ async function loadCalendarEvents() {
       .order("name"),
 
     db.from("bookings")
-      .select("id,property_id,guest_label,arrival_date,departure_date,source,status,note")
+      .select("id,property_id,guest_label,arrival_date,arrival_time,departure_date,departure_time,source,status,note")
       .lte("arrival_date",end)
       .gte("departure_date",start),
 
