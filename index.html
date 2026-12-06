@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -1275,7 +1274,7 @@ function renderCleaning() {
       .insert({
         property_id:propertySelect.value,
         title:"Ménage " + scope,
-        cleaning_scope:scope,
+        cleaning_scope:scope === "Villa" ? "villa_full" : "chalet_only",
         scheduled_at:new Date(dateInput.value).toISOString(),
         status:"À faire",
         created_by:currentUser.id
