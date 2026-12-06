@@ -857,6 +857,9 @@ function showEventDetails(event) {
   addTextElement(item,"strong",eventLabel(event));
   addTextElement(item,"small","Logement : " + propertyName(event.property_id));
   addTextElement(item,"small","Date : " + formatDate(event.date));
+  if (event.time) {
+  addTextElement(item,"small","Heure : " + event.time.slice(0,5));
+}
 
   if (event.guest) {
     addTextElement(item,"small","Voyageur : " + event.guest);
