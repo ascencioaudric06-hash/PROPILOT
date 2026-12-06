@@ -1172,7 +1172,19 @@ function renderCalendar() {
   });
 
   panel.appendChild(toolbar);
+const addBookingButton = document.createElement("button");
+addBookingButton.textContent = "+ Ajouter une réservation";
+addBookingButton.className = "primary-button";
+addBookingButton.style.marginBottom = "12px";
 
+const bookingFormContainer = document.createElement("div");
+
+addBookingButton.addEventListener("click", () => {
+  showBookingForm(bookingFormContainer);
+});
+
+panel.appendChild(addBookingButton);
+panel.appendChild(bookingFormContainer);
   const todayButton = addTextElement(panel,"button","Aujourd'hui");
   todayButton.type = "button";
   todayButton.style.cssText =
