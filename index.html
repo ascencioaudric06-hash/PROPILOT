@@ -844,10 +844,41 @@ function cleaningStatusLabel(status) {
   return "À faire";
 }
 
+
 function showEventDetails(event) {
   selectedCalendarDate = event.date;
   const details = $("calendarDetails");
   details.replaceChildren();
+
+  if (event.type === "booking") {
+    addTextElement(details,"h4","Détail de la réservation");
+
+    const item = document.createElement("div");
+    item.className = "event-detail";
+
+    addTextElement(item,"strong",event.guest || "Voyageur");
+
+    if (event.status) {
+      addTextElement(item,"span",event.status,"status-label");
+    }
+
+    addTextElement(item,"small","Logement : " + propertyName(event.property_id));
+
+    addTextElement(item,"small","Arrivée : " + formatDate(event.arrival_date) + (event.arrival_time ? " à " + event.arrival_time.slice(0,5) : ""));
+
+    addTextElement(item,"small","Départ : " + formatDate(event.departure_date) + (event.departure_time ? " à " + event.departure_time.slice(0,5) : ""));
+
+    if (event.source) {
+      addTextElement(item,"small","Plateforme : " + event.source);
+    }
+
+    if (event.note) {
+      addTextElement(item,"small","Demandes particulières : " + event.note);
+    }
+
+    details.appendChild(item);
+    return;
+  }
 
   addTextElement(details,"h4",eventTitle(event));
 
@@ -857,9 +888,10 @@ function showEventDetails(event) {
   addTextElement(item,"strong",eventLabel(event));
   addTextElement(item,"small","Logement : " + propertyName(event.property_id));
   addTextElement(item,"small","Date : " + formatDate(event.date));
+
   if (event.time) {
-  addTextElement(item,"small","Heure : " + event.time.slice(0,5));
-}
+    addTextElement(item,"small","Heure : " + event.time.slice(0,5));
+  }
 
   if (event.guest) {
     addTextElement(item,"small","Voyageur : " + event.guest);
@@ -885,6 +917,7 @@ function showEventDetails(event) {
 
   details.appendChild(item);
 }
+
 
 async function loadCalendarEvents() {
   const year = calendarMonth.getFullYear();
