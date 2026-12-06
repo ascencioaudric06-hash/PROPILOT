@@ -1,10 +1,11 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.3 | Property Management System</title>
+<title>PROPILOT V1.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -291,9 +292,37 @@ main {
   border-radius:14px;
   background:#edf0eb;
   color:var(--green);
-  padding:4px 8px;
-  font-size:10px;
+  padding:5px 9px;
+  font-size:11px;
   font-weight:700;
+  margin:9px 0;
+}
+.cleaning-status.status-progress {
+  background:#fff2d9;
+  color:#80652f;
+}
+.cleaning-status.status-completed {
+  background:#e4f2e8;
+  color:#28633b;
+}
+.status-action {
+  display:block;
+  width:100%;
+  border:0;
+  border-radius:9px;
+  padding:12px;
+  margin-top:10px;
+  background:var(--green);
+  color:white;
+  font-size:13px;
+  font-weight:700;
+}
+.status-action.finish {
+  background:#28633b;
+}
+.status-action:disabled {
+  opacity:.6;
+  cursor:wait;
 }
 .form-message {
   font-size:12px;
@@ -503,7 +532,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.4</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -809,6 +838,12 @@ function addCalendarEvent(event) {
   if (event.date) calendarEvents.push(event);
 }
 
+function cleaningStatusLabel(status) {
+  if (status === "in_progress") return "En cours";
+  if (status === "completed") return "Terminé";
+  return "À faire";
+}
+
 function showEventDetails(event) {
   selectedCalendarDate = event.date;
   const details = $("calendarDetails");
@@ -839,7 +874,10 @@ function showEventDetails(event) {
     addTextElement(item,"small","Note : " + event.note);
   }
   if (event.status) {
-    addTextElement(item,"span",event.status,"status-label");
+    const statusText = event.type === "cleaning"
+      ? cleaningStatusLabel(event.status)
+      : event.status;
+    addTextElement(item,"span",statusText,"status-label");
   }
 
   details.appendChild(item);
@@ -1162,6 +1200,34 @@ function cleaningMessage(message,isError = false) {
   }
 }
 
+function cleaningStatusClass(status) {
+  if (status === "in_progress") return "status-progress";
+  if (status === "completed") return "status-completed";
+  return "";
+}
+
+async function updateCleaningStatus(job,status,button) {
+  if (!job || !["in_progress","completed"].includes(status)) return;
+
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Enregistrement...";
+
+  const {error} = await db
+    .from("cleaning_jobs")
+    .update({status})
+    .eq("id",job.id);
+
+  if (error) {
+    alert("Impossible de modifier le statut : " + error.message);
+    button.disabled = false;
+    button.textContent = originalText;
+    return;
+  }
+
+  await loadCleaning();
+}
+
 async function loadCleaning() {
   $("contentTitle").textContent = "Ménages";
   const panel = $("contentPanel");
@@ -1276,7 +1342,7 @@ function renderCleaning() {
         title:"Ménage " + scope,
         cleaning_scope:scope === "Villa" ? "villa_full" : "chalet_only",
         scheduled_at:new Date(dateInput.value).toISOString(),
-        status:"À faire",
+        status:"pending",
         created_by:currentUser.id
       })
       .select("id")
@@ -1342,9 +1408,44 @@ function renderCleaning() {
         : "Date à définir"),
       "cleaning-meta");
 
+    const scopeLabel = job.cleaning_scope === "chalet_only"
+      ? "Chalet"
+      : "Villa";
+
     addTextElement(card,"div",
-      "Checklist " + (job.cleaning_scope === "Chalet" ? "Chalet" : "Villa"),
+      "Checklist " + scopeLabel,
       "cleaning-meta");
+
+    addTextElement(
+      card,
+      "span",
+      cleaningStatusLabel(job.status),
+      "cleaning-status " + cleaningStatusClass(job.status)
+    );
+
+    if (job.status === "pending") {
+      const startButton = addTextElement(
+        card,
+        "button",
+        "Nous sommes arrivés · Passer en cours",
+        "status-action"
+      );
+      startButton.type = "button";
+      startButton.addEventListener("click",() => {
+        updateCleaningStatus(job,"in_progress",startButton);
+      });
+    } else if (job.status === "in_progress") {
+      const finishButton = addTextElement(
+        card,
+        "button",
+        "Valider la fin du ménage · Terminer",
+        "status-action finish"
+      );
+      finishButton.type = "button";
+      finishButton.addEventListener("click",() => {
+        updateCleaningStatus(job,"completed",finishButton);
+      });
+    }
 
     const taskArea = document.createElement("div");
     addTextElement(taskArea,"p","Chargement de la checklist...","empty");
@@ -1382,7 +1483,8 @@ async function loadCleaningTasks(job,taskArea) {
   const percent = Math.round(done / tasks.length * 100);
 
   addTextElement(taskArea,"div",
-    percent + "% terminé · " + done + "/" + tasks.length + " tâches");
+    "Progression de la checklist : " + percent + "% · " +
+    done + "/" + tasks.length + " tâches");
 
   const track = document.createElement("div");
   track.className = "progress-track";
@@ -1393,12 +1495,6 @@ async function loadCleaningTasks(job,taskArea) {
 
   track.appendChild(fill);
   taskArea.appendChild(track);
-
-  const status = percent === 100
-    ? "Terminé"
-    : percent > 0 ? "En cours" : "À faire";
-
-  addTextElement(taskArea,"span",status,"cleaning-status");
 
   tasks.forEach(task => {
     const row = document.createElement("label");
