@@ -1001,6 +1001,138 @@ async function loadCalendarEvents() {
   }
 }
 
+function showBookingForm(container) {
+  container.replaceChildren();
+
+  const form = document.createElement("form");
+  form.style.cssText = "background:white;border:1px solid #e7e9e3;border-radius:12px;padding:15px;margin:12px 0;";
+
+  addTextElement(form,"h3","Nouvelle réservation");
+
+  function field(labelText, element) {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "margin:10px 0;";
+    const label = addTextElement(wrap,"label",labelText);
+    label.style.cssText = "display:block;font-size:12px;font-weight:650;margin-bottom:5px;color:#123c32;";
+    element.style.cssText = "width:100%;padding:11px;border:1px solid #e7e9e3;border-radius:8px;background:white;font:inherit;";
+    wrap.appendChild(element);
+    form.appendChild(wrap);
+    return element;
+  }
+
+  const property = document.createElement("select");
+  property.required = true;
+  property.add(new Option("Choisir un logement",""));
+  calendarProperties.forEach(p => property.add(new Option(p.name,p.id)));
+  field("Logement",property);
+
+  const guest = document.createElement("input");
+  guest.type = "text";
+  guest.placeholder = "Nom du client";
+  guest.required = true;
+  field("Nom du client",guest);
+
+  const arrival = document.createElement("input");
+  arrival.type = "date";
+  arrival.required = true;
+  field("Date d'arrivée",arrival);
+
+  const arrivalTime = document.createElement("input");
+  arrivalTime.type = "time";
+  arrivalTime.value = "16:00";
+  field("Heure d'arrivée",arrivalTime);
+
+  const departure = document.createElement("input");
+  departure.type = "date";
+  departure.required = true;
+  field("Date de départ",departure);
+
+  const departureTime = document.createElement("input");
+  departureTime.type = "time";
+  departureTime.value = "10:00";
+  field("Heure de départ",departureTime);
+
+  const source = document.createElement("select");
+  [
+    ["airbnb","Airbnb"],
+    ["booking","Booking.com"],
+    ["abritel","Abritel"],
+    ["direct","Réservation directe"],
+    ["other","Autre"]
+  ].forEach(([value,label]) => source.add(new Option(label,value)));
+  field("Origine de la réservation",source);
+
+  const status = document.createElement("select");
+  [
+    ["confirmed","Confirmée"],
+    ["cancelled","Annulée"],
+    ["completed","Terminée"]
+  ].forEach(([value,label]) => status.add(new Option(label,value)));
+  field("Statut",status);
+
+  const note = document.createElement("textarea");
+  note.placeholder = "Champagne, pétales de roses, anniversaire, décoration, arrivée anticipée...";
+  note.rows = 4;
+  field("Demandes particulières du client",note);
+
+  const message = addTextElement(form,"p","","form-message");
+
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;gap:8px;margin-top:12px;";
+
+  const save = addTextElement(actions,"button","Enregistrer");
+  save.type = "submit";
+  save.style.cssText = "background:#123c32;color:white;border:0;border-radius:8px;padding:11px 15px;font-weight:700;";
+
+  const cancel = addTextElement(actions,"button","Annuler");
+  cancel.type = "button";
+  cancel.style.cssText = "background:#f1f2ee;color:#123c32;border:0;border-radius:8px;padding:11px 15px;";
+  cancel.addEventListener("click",() => container.replaceChildren());
+
+  form.appendChild(actions);
+
+  form.addEventListener("submit",async event => {
+    event.preventDefault();
+    message.textContent = "";
+
+    if (departure.value <= arrival.value) {
+      message.textContent = "La date de départ doit être après la date d'arrivée.";
+      message.className = "form-message error";
+      return;
+    }
+
+    save.disabled = true;
+    save.textContent = "Enregistrement...";
+
+    const {error} = await db.from("bookings").insert({
+      property_id: property.value,
+      guest_label: guest.value.trim(),
+      arrival_date: arrival.value,
+      arrival_time: arrivalTime.value,
+      departure_date: departure.value,
+      departure_time: departureTime.value,
+      source: source.value,
+      status: status.value,
+      note: note.value.trim() || null,
+      created_by: currentUser.id
+    });
+
+    if (error) {
+      message.textContent = "Erreur : " + error.message;
+      message.className = "form-message error";
+      save.disabled = false;
+      save.textContent = "Enregistrer";
+      return;
+    }
+
+    container.replaceChildren();
+    alert("Réservation enregistrée !");
+    await loadCalendarEvents();
+  });
+
+  container.appendChild(form);
+}
+
 function renderCalendar() {
   const panel = $("calendarPanel");
   panel.replaceChildren();
