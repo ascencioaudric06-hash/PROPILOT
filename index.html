@@ -1295,6 +1295,7 @@ function renderCalendar() {
   previous.type = "button";
   previous.setAttribute("aria-label","Mois précédent");
   previous.addEventListener("click",() => {
+    selectedCalendarDate = null;
     calendarMonth = new Date(
       calendarMonth.getFullYear(),
       calendarMonth.getMonth() - 1,
@@ -1314,6 +1315,7 @@ function renderCalendar() {
   next.type = "button";
   next.setAttribute("aria-label","Mois suivant");
   next.addEventListener("click",() => {
+    selectedCalendarDate = null;
     calendarMonth = new Date(
       calendarMonth.getFullYear(),
       calendarMonth.getMonth() + 1,
@@ -1341,6 +1343,7 @@ panel.appendChild(bookingFormContainer);
   todayButton.style.cssText =
     "border:1px solid #e7e9e3;background:white;color:#1d5546;border-radius:8px;padding:7px 10px;font-size:12px;margin-bottom:10px;";
   todayButton.addEventListener("click",() => {
+    selectedCalendarDate = dateKey(new Date());
     calendarMonth = new Date();
     loadCalendarEvents();
   });
