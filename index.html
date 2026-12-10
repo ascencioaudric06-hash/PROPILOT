@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.6 | Property Management System</title>
+<title>PROPILOT V1.7 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -650,7 +650,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.6</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.7</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -726,6 +726,9 @@ let calendarMonth = new Date();
 let calendarEvents = [];
 let calendarProperties = [];
 let selectedCalendarDate = null;
+let rateProperties = [];
+let serviceRates = [];
+let rateProposals = [];
 
 function showMessage(message, isError = false) {
   $("authMessage").textContent = message;
@@ -2304,6 +2307,294 @@ async function updateIntervention(job,patch) {
   if ($("calendarPanel")) await loadCalendarEvents();
 }
 
+
+/* TARIFS ET PROPOSITIONS */
+
+function rateMoney(value) {
+  return Number(value || 0).toLocaleString("fr-FR", {
+    style:"currency",currency:"EUR"
+  });
+}
+
+function rateModeLabel(mode) {
+  return mode === "hour" ? "Par heure" : "Par prestation";
+}
+
+function rateField(parent,label,control) {
+  const wrapper = document.createElement("label");
+  wrapper.className = "intervention-field";
+  wrapper.appendChild(document.createTextNode(label));
+  wrapper.appendChild(control);
+  parent.appendChild(wrapper);
+  return wrapper;
+}
+
+function rateSelect(options, selected) {
+  const select = document.createElement("select");
+  options.forEach(option => {
+    const item = document.createElement("option");
+    item.value = option.value;
+    item.textContent = option.label;
+    select.appendChild(item);
+  });
+  if (selected !== undefined && selected !== null) select.value = selected;
+  return select;
+}
+
+function rateMessage(parent,message,isError=false) {
+  const node = addTextElement(parent,"div",message,"form-message" + (isError ? " error" : ""));
+  return node;
+}
+
+async function loadRates() {
+  $("contentTitle").textContent = "Tarifs et propositions";
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+  addTextElement(panel,"p","Chargement des tarifs...","empty");
+
+  const [propertyResult,rateResult,proposalResult] = await Promise.all([
+    db.from("properties").select("id,name").order("name"),
+    db.from("service_rates").select("id,property_id,title,pricing_mode,unit_price,active").eq("active",true).order("title"),
+    db.from("service_rate_proposals")
+      .select("id,property_id,service_rate_id,current_price,proposed_price,comment,status,created_by,created_at,reviewed_at")
+      .order("created_at",{ascending:false})
+  ]);
+
+  if (propertyResult.error || rateResult.error || proposalResult.error) {
+    panel.replaceChildren();
+    const errors = [propertyResult.error,rateResult.error,proposalResult.error]
+      .filter(Boolean).map(error => error.message).join(" · ");
+    rateMessage(panel,"Impossible de charger la rubrique Tarifs : " + errors,true);
+    return;
+  }
+
+  rateProperties = propertyResult.data || [];
+  serviceRates = rateResult.data || [];
+  rateProposals = proposalResult.data || [];
+  renderRates();
+}
+
+function renderRates() {
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  if (!rateProperties.length) {
+    addTextElement(panel,"p","Aucun logement n'est accessible à ce compte.","empty");
+    return;
+  }
+
+  addTextElement(panel,"p",
+    "Chaque logement possède sa propre grille tarifaire. Une modification proposée ne concerne que le logement sélectionné.",
+    "empty");
+
+  addTextElement(panel,"h3","Tarifs des prestations","rates-section-title");
+  if (!serviceRates.length) {
+    addTextElement(panel,"p","Aucun tarif enregistré pour le moment. Ajoutez les premières prestations dans la partie gestion ci-dessous.","empty");
+  }
+
+  serviceRates.forEach(rate => {
+    const property = rateProperties.find(item => item.id === rate.property_id);
+    const card = document.createElement("section");
+    card.className = "rates-card";
+    addTextElement(card,"h4",rate.title);
+    addTextElement(card,"div",property?.name || "Logement","rates-meta");
+    addTextElement(card,"div",rateMoney(rate.unit_price) + (rate.pricing_mode === "hour" ? " / heure" : " / prestation"),"rates-price");
+    addTextElement(card,"div",rateModeLabel(rate.pricing_mode),"rates-meta");
+    panel.appendChild(card);
+  });
+
+  addTextElement(panel,"h3","Côté propriétaire · proposer une modification","rates-section-title");
+  const proposalForm = document.createElement("form");
+  proposalForm.className = "panel cleaning-form intervention-form";
+
+  const propertySelect = rateSelect(
+    rateProperties.map(item => ({label:item.name,value:item.id})),
+    rateProperties[0].id
+  );
+  rateField(proposalForm,"Logement concerné",propertySelect);
+
+  const getRatesForProperty = () => serviceRates.filter(rate => rate.property_id === propertySelect.value);
+  const rateSelectControl = document.createElement("select");
+  const currentPrice = addTextElement(proposalForm,"div","Sélectionnez une prestation.","rates-meta");
+  const refreshRateChoices = () => {
+    const matching = getRatesForProperty();
+    rateSelectControl.replaceChildren();
+    matching.forEach(rate => {
+      const option = document.createElement("option");
+      option.value = rate.id;
+      option.textContent = rate.title;
+      rateSelectControl.appendChild(option);
+    });
+    rateSelectControl.disabled = matching.length === 0;
+    const selected = matching.find(rate => rate.id === rateSelectControl.value) || matching[0];
+    currentPrice.textContent = selected
+      ? "Tarif actuel : " + rateMoney(selected.unit_price) + (selected.pricing_mode === "hour" ? " / heure" : " / prestation")
+      : "Aucune prestation tarifée pour ce logement.";
+  };
+  rateField(proposalForm,"Prestation à modifier",rateSelectControl);
+  refreshRateChoices();
+  propertySelect.addEventListener("change",refreshRateChoices);
+  rateSelectControl.addEventListener("change",refreshRateChoices);
+
+  const proposedPrice = document.createElement("input");
+  proposedPrice.type = "number";
+  proposedPrice.min = "0";
+  proposedPrice.step = "0.01";
+  proposedPrice.placeholder = "Ex. 95";
+  proposedPrice.required = true;
+  rateField(proposalForm,"Nouveau tarif souhaité (€)",proposedPrice);
+
+  const comment = document.createElement("textarea");
+  comment.rows = 2;
+  comment.placeholder = "Précision ou motif de la demande (facultatif)";
+  rateField(proposalForm,"Commentaire",comment);
+
+  const sendProposal = addTextElement(proposalForm,"button","Envoyer la proposition","primary");
+  sendProposal.type = "submit";
+  const proposalMessage = rateMessage(proposalForm,"");
+  proposalForm.addEventListener("submit",async event => {
+    event.preventDefault();
+    const selectedRate = getRatesForProperty().find(rate => rate.id === rateSelectControl.value);
+    const amount = Number(proposedPrice.value);
+    if (!selectedRate) {
+      proposalMessage.textContent = "Choisissez une prestation existante pour ce logement.";
+      proposalMessage.className = "form-message error";
+      return;
+    }
+    if (!Number.isFinite(amount) || amount < 0) {
+      proposalMessage.textContent = "Saisissez un montant valide.";
+      proposalMessage.className = "form-message error";
+      return;
+    }
+    sendProposal.disabled = true;
+    sendProposal.textContent = "Envoi...";
+    const {error} = await db.from("service_rate_proposals").insert({
+      property_id:selectedRate.property_id,
+      service_rate_id:selectedRate.id,
+      current_price:selectedRate.unit_price,
+      proposed_price:amount,
+      comment:comment.value.trim() || null,
+      created_by:currentUser.id
+    });
+    if (error) {
+      proposalMessage.textContent = "Envoi impossible : " + error.message;
+      proposalMessage.className = "form-message error";
+      sendProposal.disabled = false;
+      sendProposal.textContent = "Envoyer la proposition";
+      return;
+    }
+    await loadRates();
+  });
+  panel.appendChild(proposalForm);
+
+  addTextElement(panel,"h3","Côté gestion · créer un tarif fixe","rates-section-title");
+  const createForm = document.createElement("form");
+  createForm.className = "panel cleaning-form intervention-form";
+  const createProperty = rateSelect(
+    rateProperties.map(item => ({label:item.name,value:item.id})),
+    rateProperties[0].id
+  );
+  rateField(createForm,"Logement",createProperty);
+
+  const title = document.createElement("input");
+  title.type = "text";
+  title.maxLength = 100;
+  title.placeholder = "Ex. Ménage complet";
+  title.required = true;
+  rateField(createForm,"Nom de la prestation",title);
+
+  const mode = rateSelect([
+    {label:"Forfait par prestation",value:"task"},
+    {label:"Tarif horaire",value:"hour"}
+  ],"task");
+  rateField(createForm,"Mode de facturation",mode);
+
+  const price = document.createElement("input");
+  price.type = "number";
+  price.min = "0";
+  price.step = "0.01";
+  price.placeholder = "Ex. 80";
+  price.required = true;
+  rateField(createForm,"Tarif (€)",price);
+
+  const createButton = addTextElement(createForm,"button","Ajouter le tarif","primary");
+  createButton.type = "submit";
+  const createMessage = rateMessage(createForm,"");
+  createForm.addEventListener("submit",async event => {
+    event.preventDefault();
+    const amount = Number(price.value);
+    if (!Number.isFinite(amount) || amount < 0) {
+      createMessage.textContent = "Saisissez un montant valide.";
+      createMessage.className = "form-message error";
+      return;
+    }
+    createButton.disabled = true;
+    createButton.textContent = "Enregistrement...";
+    const {error} = await db.from("service_rates").insert({
+      property_id:createProperty.value,
+      title:title.value.trim(),
+      pricing_mode:mode.value,
+      unit_price:amount,
+      active:true
+    });
+    if (error) {
+      createMessage.textContent = "Création impossible : " + error.message;
+      createMessage.className = "form-message error";
+      createButton.disabled = false;
+      createButton.textContent = "Ajouter le tarif";
+      return;
+    }
+    await loadRates();
+  });
+  panel.appendChild(createForm);
+
+  addTextElement(panel,"h3","Demandes de modification","rates-section-title");
+  if (!rateProposals.length) {
+    addTextElement(panel,"p","Aucune proposition pour le moment.","empty");
+  }
+
+  rateProposals.forEach(proposal => {
+    const property = rateProperties.find(item => item.id === proposal.property_id);
+    const rate = serviceRates.find(item => item.id === proposal.service_rate_id);
+    const card = document.createElement("section");
+    card.className = "rates-card";
+    addTextElement(card,"h4",rate?.title || "Prestation");
+    addTextElement(card,"div",property?.name || "Logement","rates-meta");
+    addTextElement(card,"div","Tarif actuel : " + rateMoney(proposal.current_price),"rates-meta");
+    addTextElement(card,"div","Tarif proposé : " + rateMoney(proposal.proposed_price),"rates-price");
+    if (proposal.comment) addTextElement(card,"div","Motif : " + proposal.comment,"rates-meta");
+    const statusLabels = {pending:"En attente",accepted:"Acceptée",rejected:"Refusée"};
+    addTextElement(card,"span",statusLabels[proposal.status] || proposal.status,"rates-status " + proposal.status);
+    if (proposal.status === "pending") {
+      const actions = document.createElement("div");
+      actions.className = "rates-actions";
+      const accept = addTextElement(actions,"button","Accepter et appliquer","rates-action accept");
+      accept.type = "button";
+      const reject = addTextElement(actions,"button","Refuser","rates-action reject");
+      reject.type = "button";
+      const decide = async decision => {
+        accept.disabled = true;
+        reject.disabled = true;
+        const {error} = await db.rpc("review_service_rate_proposal",{
+          p_proposal_id:proposal.id,
+          p_decision:decision
+        });
+        if (error) {
+          alert("Traitement impossible : " + error.message);
+          accept.disabled = false;
+          reject.disabled = false;
+          return;
+        }
+        await loadRates();
+      };
+      accept.addEventListener("click",() => decide("accepted"));
+      reject.addEventListener("click",() => decide("rejected"));
+      card.appendChild(actions);
+    }
+    panel.appendChild(card);
+  });
+}
+
 function showModule(module) {
   if (module === "cleaning") {
     loadCleaning();
@@ -2311,6 +2602,10 @@ function showModule(module) {
   }
   if (module === "interventions") {
     loadInterventions();
+    return;
+  }
+  if (module === "rates") {
+    loadRates();
     return;
   }
 
