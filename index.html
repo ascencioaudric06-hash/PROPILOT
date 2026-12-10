@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V2.0.3 | Property Management System</title>
+<title>PROPILOT V2.0.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -703,7 +703,7 @@ main {
 .notification-target{outline:2px solid var(--gold);outline-offset:3px;scroll-margin-top:18px}
 @media(max-width:420px){.push-setup{align-items:flex-start;flex-direction:column}.push-setup button{width:100%}}
 
-/* PROPILOT V2.0.3 · identité visuelle */
+/* PROPILOT V2.0.4 · identité visuelle */
 :root {
   --green:#173b32;
   --green2:#28594b;
@@ -850,7 +850,7 @@ main {max-width:940px;padding:24px 18px 110px}
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.4</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2799,6 +2799,7 @@ function renderInterventions() {
       return;
     }
     visibleJobs.forEach(job => {
+    const canOperateAssigned = currentUserIsOperations && job.assigned_to === currentUser.id;
     const isCompleted = job.status === "completed";
     const card = document.createElement(isCompleted ? "details" : "section");
     card.className = "cleaning-card intervention-card";
@@ -2847,7 +2848,7 @@ function renderInterventions() {
     };
     addTextElement(priceBox,"div",priceStatusLabels[job.cost_status] || "Prix à définir","price-status");
 
-    if (!currentUserIsOperations && job.cost_status === "awaiting_intervenant" && currentUser.id === job.assigned_to) {
+    if ((!currentUserIsOperations || canOperateAssigned) && job.cost_status === "awaiting_intervenant" && currentUser.id === job.assigned_to) {
       const priceInput = document.createElement("input");
       priceInput.type = "number";
       priceInput.min = "0.01";
@@ -2889,7 +2890,7 @@ function renderInterventions() {
     }
     card.appendChild(priceBox);
 
-    if (!currentUserIsOperations) {
+    if (!currentUserIsOperations || canOperateAssigned) {
     const actions = document.createElement("div");
     actions.className = "intervention-actions";
     if (job.status === "pending") {
@@ -2915,7 +2916,7 @@ function renderInterventions() {
         updateIntervention(job,{status:"completed",completed_at:new Date().toISOString()});
       });
     }
-    if (job.status !== "completed" && job.status !== "cancelled") {
+    if (!currentUserIsOperations && job.status !== "completed" && job.status !== "cancelled") {
       interventionButton(actions,"Annuler","cancel-action",() => {
         if (confirm("Annuler cette intervention ?")) updateIntervention(job,{status:"cancelled"});
       });
@@ -2944,7 +2945,7 @@ function renderInterventions() {
         await updateIntervention(job,patch);
       });
     } else {
-      addTextElement(details,"p",currentUserIsOperations ? "Consultation en lecture seule." : "Intervention terminée : dossier verrouillé en lecture seule.","cleaning-meta");
+      addTextElement(details,"p",job.status === "completed" ? "Intervention terminée : dossier verrouillé en lecture seule." : canOperateAssigned ? "Intervention attribuée à votre compte : vous pouvez mettre à jour la checklist et le statut." : "Consultation en lecture seule.","cleaning-meta");
     }
 
     if (job.status === "in_progress" || job.status === "completed") {
@@ -2970,7 +2971,7 @@ function renderInterventions() {
           const checkbox = document.createElement("input");
           checkbox.type = "checkbox";
           checkbox.checked = !!task.is_completed;
-          checkbox.disabled = job.status === "completed" || currentUserIsOperations;
+          checkbox.disabled = job.status === "completed" || (currentUserIsOperations && !canOperateAssigned);
           const text = addTextElement(row,"span",task.label);
           if (task.completed_at) {
             addTextElement(text,"small",
@@ -2978,7 +2979,7 @@ function renderInterventions() {
           }
           row.insertBefore(checkbox,text);
           details.appendChild(row);
-          if (!currentUserIsOperations) checkbox.addEventListener("change",async () => {
+          if (!currentUserIsOperations || canOperateAssigned) checkbox.addEventListener("change",async () => {
             checkbox.disabled = true;
             const checked = checkbox.checked;
             const {error} = await db.from("intervention_tasks").update({
@@ -2996,7 +2997,7 @@ function renderInterventions() {
           });
         });
       }
-      if (job.status === "in_progress" && !currentUserIsOperations) {
+      if (job.status === "in_progress" && (!currentUserIsOperations || canOperateAssigned)) {
         const addTask = document.createElement("form");
         addTask.className = "intervention-add-task";
         const taskInput = document.createElement("input");
@@ -3098,6 +3099,7 @@ async function updateIntervention(job,patch) {
     alert("Impossible de mettre à jour l'intervention : " + error.message);
     return;
   }
+  if (patch.status === "in_progress" || patch.status === "completed") selectedInterventionStatus = patch.status;
   await loadInterventions();
   if ($("calendarPanel")) await loadCalendarEvents();
 }
