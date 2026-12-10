@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.4 | Property Management System</title>
+<title>PROPILOT V1.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -491,6 +491,7 @@ main {
   padding:8px 0;
 }
 .day-cell {
+  cursor:pointer;
   background:#fafbf9;
   border:1px solid var(--border);
   border-radius:8px;
@@ -499,6 +500,7 @@ main {
   overflow:hidden;
 }
 .day-cell.other-month {opacity:.4}
+.day-cell.selected {border:2px solid var(--green);background:#f0f4ef;}
 .day-number {
   font-size:11px;
   font-weight:700;
@@ -648,7 +650,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.4</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.5</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -961,79 +963,62 @@ function cleaningStatusLabel(status) {
 }
 
 
+function appendCalendarEventDetails(item,event) {
+  item.className = "event-detail booking-detail";
+  if (event.type === "booking") {
+    addTextElement(item,"strong",event.guest || "Voyageur");
+    if (event.status) addTextElement(item,"span",event.status,"status-label");
+    addTextElement(item,"small","Logement : " + propertyName(event.property_id));
+    addTextElement(item,"small","Arrivée : " + formatDate(event.arrival_date) + (event.arrival_time ? " à " + event.arrival_time.slice(0,5) : ""));
+    addTextElement(item,"small","Départ : " + formatDate(event.departure_date) + (event.departure_time ? " à " + event.departure_time.slice(0,5) : ""));
+    if (event.source) addTextElement(item,"small","Plateforme : " + event.source);
+    if (event.note) addTextElement(item,"small","Demandes particulières : " + event.note);
+    return;
+  }
+  addTextElement(item,"strong",eventLabel(event));
+  addTextElement(item,"small","Logement : " + propertyName(event.property_id));
+  addTextElement(item,"small","Date : " + formatDate(event.date));
+  if (event.time) addTextElement(item,"small","Heure : " + event.time.slice(0,5));
+  if (event.guest) addTextElement(item,"small","Voyageur : " + event.guest);
+  if (event.scope) addTextElement(item,"small","Type de ménage : " + event.scope);
+  if (event.category) addTextElement(item,"small","Catégorie : " + event.category);
+  if (event.description) addTextElement(item,"small","Description : " + event.description);
+  if (event.note) addTextElement(item,"small","Note : " + event.note);
+  if (event.status) {
+    const statusText = event.type === "cleaning" ? cleaningStatusLabel(event.status) : event.status;
+    addTextElement(item,"span",statusText,"status-label");
+  }
+}
+
 function showEventDetails(event) {
   selectedCalendarDate = event.date;
   const details = $("calendarDetails");
   details.replaceChildren();
-
-  if (event.type === "booking") {
-    addTextElement(details,"h4","Détail de la réservation");
-
-    const item = document.createElement("div");
-item.className = "event-detail booking-detail";
-
-    addTextElement(item,"strong",event.guest || "Voyageur");
-
-    if (event.status) {
-      addTextElement(item,"span",event.status,"status-label");
-    }
-
-    addTextElement(item,"small","Logement : " + propertyName(event.property_id));
-
-    addTextElement(item,"small","Arrivée : " + formatDate(event.arrival_date) + (event.arrival_time ? " à " + event.arrival_time.slice(0,5) : ""));
-
-    addTextElement(item,"small","Départ : " + formatDate(event.departure_date) + (event.departure_time ? " à " + event.departure_time.slice(0,5) : ""));
-
-    if (event.source) {
-      addTextElement(item,"small","Plateforme : " + event.source);
-    }
-
-    if (event.note) {
-      addTextElement(item,"small","Demandes particulières : " + event.note);
-    }
-
-    details.appendChild(item);
-    return;
-  }
-
-  addTextElement(details,"h4",eventTitle(event));
-
+  addTextElement(details,"h4","Détail de l'événement");
   const item = document.createElement("div");
-  item.className = "event-detail booking-detail";
-
-  addTextElement(item,"strong",eventLabel(event));
-  addTextElement(item,"small","Logement : " + propertyName(event.property_id));
-  addTextElement(item,"small","Date : " + formatDate(event.date));
-
-  if (event.time) {
-    addTextElement(item,"small","Heure : " + event.time.slice(0,5));
-  }
-
-  if (event.guest) {
-    addTextElement(item,"small","Voyageur : " + event.guest);
-  }
-  if (event.scope) {
-    addTextElement(item,"small","Type de ménage : " + event.scope);
-  }
-  if (event.category) {
-    addTextElement(item,"small","Catégorie : " + event.category);
-  }
-  if (event.description) {
-    addTextElement(item,"small","Description : " + event.description);
-  }
-  if (event.note) {
-    addTextElement(item,"small","Note : " + event.note);
-  }
-  if (event.status) {
-    const statusText = event.type === "cleaning"
-      ? cleaningStatusLabel(event.status)
-      : event.status;
-    addTextElement(item,"span",statusText,"status-label");
-  }
-
+  appendCalendarEventDetails(item,event);
   details.appendChild(item);
 }
 
+function showCalendarDateDetails(date) {
+  selectedCalendarDate = date;
+  const details = $("calendarDetails");
+  details.replaceChildren();
+  const dateObject = new Date(date + "T12:00:00");
+  addTextElement(details,"h4","Événements du " + dateObject.toLocaleDateString("fr-FR",{
+    weekday:"long",day:"numeric",month:"long",year:"numeric"
+  }));
+  const events = calendarEvents.filter(event => event.date === date);
+  if (!events.length) {
+    addTextElement(details,"p","Aucun événement prévu pour cette journée.","empty");
+    return;
+  }
+  events.forEach(event => {
+    const item = document.createElement("div");
+    appendCalendarEventDetails(item,event);
+    details.appendChild(item);
+  });
+}
 
 async function loadCalendarEvents() {
   const year = calendarMonth.getFullYear();
@@ -1400,10 +1385,24 @@ panel.appendChild(bookingFormContainer);
 
     const cell = document.createElement("div");
     cell.className = "day-cell";
-
+    cell.dataset.date = key;
+    cell.setAttribute("role","button");
+    cell.setAttribute("tabindex","0");
+    cell.setAttribute("aria-label","Afficher les événements du " + date.toLocaleDateString("fr-FR"));
     if (date.getMonth() !== month) cell.classList.add("other-month");
     if (key === today) cell.classList.add("today");
-
+    if (key === selectedCalendarDate) cell.classList.add("selected");
+    cell.addEventListener("click",() => {
+      showCalendarDateDetails(key);
+      grid.querySelectorAll(".day-cell").forEach(day => day.classList.toggle("selected",day.dataset.date === key));
+    });
+    cell.addEventListener("keydown",event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        showCalendarDateDetails(key);
+        grid.querySelectorAll(".day-cell").forEach(day => day.classList.toggle("selected",day.dataset.date === key));
+      }
+    });
     addTextElement(cell,"div",String(date.getDate()),"day-number");
 
     const events = calendarEvents.filter(event => event.date === key);
@@ -1417,7 +1416,12 @@ panel.appendChild(bookingFormContainer);
       );
       chip.type = "button";
       chip.title = eventTitle(event);
-      chip.addEventListener("click",() => showEventDetails(event));
+      chip.addEventListener("click",clickEvent => {
+        clickEvent.stopPropagation();
+        selectedCalendarDate = key;
+        grid.querySelectorAll(".day-cell").forEach(day => day.classList.toggle("selected",day.dataset.date === key));
+        showEventDetails(event);
+      });
     });
 
     if (events.length > 3) {
@@ -1434,27 +1438,9 @@ panel.appendChild(bookingFormContainer);
   const details = document.createElement("div");
   details.id = "calendarDetails";
   details.className = "calendar-details";
-  addTextElement(details,"h4","Détails des événements");
-
-  const todayEvents = calendarEvents.filter(event => event.date === today);
-
-  if (todayEvents.length) {
-    todayEvents.forEach(event => {
-      const item = addTextElement(details,"div","","event-detail");
-      const button = addTextElement(item,"button",
-        eventTitle(event) + " · " + propertyName(event.property_id));
-      button.type = "button";
-      button.style.cssText =
-        "border:0;background:none;color:#1d5546;padding:0;text-align:left;font-weight:650;";
-      button.addEventListener("click",() => showEventDetails(event));
-    });
-  } else {
-    addTextElement(details,"p",
-      "Touchez un événement dans le calendrier pour consulter ses détails.",
-      "empty");
-  }
-
   panel.appendChild(details);
+  if (!selectedCalendarDate) selectedCalendarDate = today;
+  showCalendarDateDetails(selectedCalendarDate);
 }
 
 async function showCalendar() {
