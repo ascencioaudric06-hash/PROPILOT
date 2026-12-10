@@ -1020,7 +1020,7 @@ async function openApp(user) {
   const params = new URLSearchParams(window.location.search);
   const targetModule = params.get("open");
   const targetId = params.get("id");
-  if (["cleaning","interventions"].includes(targetModule)) {
+  if (["cleaning","interventions","finance"].includes(targetModule)) {
     await showModule(targetModule);
     if (targetId) {
       const target = document.getElementById("notification-" + targetId);
@@ -3399,6 +3399,7 @@ async function loadFinance() {
   entries.forEach(entry => {
     const card = document.createElement("section");
     card.className = "cleaning-card";
+    card.id = "notification-" + entry.id;
     addTextElement(card,"h4",entry.title || "Prestation");
     const property = properties.find(item => item.id === entry.property_id);
     addTextElement(card,"div",property?.name || "Logement","cleaning-meta");
