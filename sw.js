@@ -1,6 +1,21 @@
 const APP_PREFIX = "/PROPILOT/";
 const APP_URL = self.location.origin + APP_PREFIX;
 
+self.addEventListener("install", event => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil(self.clients.claim());
+});
+
+// Toujours récupérer la page de l'application sur le réseau afin
+// que l'icône installée ne reste pas bloquée sur une ancienne version.
+self.addEventListener("fetch", event => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(fetch(new Request(event.request, {cache:"no-store"})));
+});
+
 self.addEventListener("push", event => {
   let payload = {};
   try {
