@@ -330,7 +330,98 @@ main {
   margin:8px 0;
   color:var(--green2);
 }
+
 .form-message.error {color:#b34343}
+.intervention-stats {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;
+  margin:12px 0 16px;
+}
+.intervention-stat {
+  background:white;
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:10px 5px;
+  text-align:center;
+}
+.intervention-stat strong {
+  display:block;
+  color:var(--green);
+  font-size:20px;
+}
+.intervention-stat small {
+  display:block;
+  color:var(--muted);
+  font-size:10px;
+  margin-top:3px;
+}
+.intervention-form {margin-top:0}
+.intervention-field {
+  display:block;
+  margin:10px 0;
+  color:var(--green);
+  font-size:12px;
+  font-weight:700;
+}
+.intervention-field input,.intervention-field select,.intervention-field textarea {
+  display:block;
+  width:100%;
+  margin-top:6px;
+  padding:11px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:#fff;
+  color:var(--text);
+  font:inherit;
+  font-weight:400;
+}
+.intervention-field textarea {resize:vertical}
+.intervention-list-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-top:24px;
+}
+.intervention-list-heading h3 {margin:0;color:var(--green);font-size:17px}
+.intervention-list-heading select {
+  max-width:145px;
+  padding:8px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:white;
+  color:var(--text);
+  font:inherit;
+  font-size:12px;
+}
+.intervention-card {background:#fff}
+.intervention-description {font-size:13px;line-height:1.5;margin:9px 0;color:var(--text)}
+.intervention-actions {display:grid;gap:8px;margin-top:10px}
+.intervention-button {
+  border:0;
+  border-radius:9px;
+  padding:11px 12px;
+  font-size:12px;
+  font-weight:700;
+}
+.intervention-button.primary-action {background:var(--green);color:white}
+.intervention-button.finish-action {background:#28633b;color:white}
+.intervention-button.cancel-action {background:#f8e7e1;color:#9b4e39}
+.intervention-button.secondary-action {background:#edf0eb;color:var(--green)}
+.intervention-details {border-top:1px solid var(--border);margin-top:12px;padding-top:10px}
+.intervention-details summary {color:var(--green2);font-size:12px;font-weight:700}
+.intervention-details h5 {color:var(--green);margin:14px 0 5px}
+.intervention-add-task {display:flex;gap:7px;margin:10px 0}
+.intervention-add-task input {min-width:0;flex:1;padding:10px;border:1px solid var(--border);border-radius:8px}
+.status-cancelled {background:#f8e7e1;color:#9b4e39}
+@media(max-width:420px) {
+  .intervention-stats {gap:5px}
+  .intervention-stat {padding:8px 3px}
+  .intervention-stat strong {font-size:18px}
+  .intervention-stat small {font-size:9px}
+}
+
 .empty {color:var(--muted);font-size:13px;line-height:1.6}
 .bottom {
   position:fixed;
@@ -972,9 +1063,9 @@ async function loadCalendarEvents() {
       .lt("scheduled_at",nextMonth + "T00:00:00"),
 
     db.from("interventions")
-      .select("id,property_id,title,category,description,priority,status,schedule_at,assigned_to,completed_at,cost,note,created_by")
-      .gte("schedule_at",start + "T00:00:00")
-      .lt("schedule_at",nextMonth + "T00:00:00")
+      .select("id,property_id,title,category,description,priority,status,scheduled_at,assigned_to,completed_at,cost,notes,created_by")
+      .gte("scheduled_at",start + "T00:00:00")
+      .lt("scheduled_at",nextMonth + "T00:00:00")
   ]);
 
   const propertyResult = results[0];
@@ -1045,13 +1136,15 @@ async function loadCalendarEvents() {
     interventionResult.data.forEach(job => {
       addCalendarEvent({
         type:"intervention",
-        date:job.schedule_at ? job.schedule_at.slice(0,10) : null,
+        date:job.scheduled_at ? job.scheduled_at.slice(0,10) : null,
         property_id:job.property_id,
         title:job.title,
         category:job.category,
         description:job.description,
         status:job.status,
-        note:job.note
+        note:job.notes,
+        priority:job.priority,
+        intervention_id:job.id
       });
     });
   }
@@ -1773,9 +1866,442 @@ async function loadCleaningTasks(job,taskArea) {
   });
 }
 
+/* MODULE INTERVENTIONS */
+let interventionProperties = [];
+let interventionProfiles = [];
+let interventionJobs = [];
+let interventionTasks = {};
+let interventionFilter = "all";
+
+const interventionCategories = [
+  "Plomberie","Électricité","Chauffage / Climatisation","Serrurerie",
+  "Menuiserie","Électroménager","Jardin / Extérieur","Peinture",
+  "Maçonnerie","Nettoyage","Autre"
+];
+const interventionStatusLabels = {
+  pending:"À traiter",
+  scheduled:"Planifiée",
+  in_progress:"En cours",
+  completed:"Terminée",
+  cancelled:"Annulée"
+};
+const interventionPriorityLabels = {
+  low:"Basse",normal:"Normale",high:"Haute",urgent:"Urgente"
+};
+
+function interventionLocalDate(value) {
+  const date = value ? new Date(value) : new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString().slice(0,16);
+}
+
+function interventionField(parent,labelText,element) {
+  const wrap = document.createElement("label");
+  wrap.className = "intervention-field";
+  const label = addTextElement(wrap,"span",labelText);
+  wrap.appendChild(element);
+  parent.appendChild(wrap);
+  return element;
+}
+
+function interventionSelect(options,selectedValue) {
+  const select = document.createElement("select");
+  options.forEach(item => {
+    const option = new Option(item.label,item.value);
+    if (item.value === selectedValue) option.selected = true;
+    select.add(option);
+  });
+  return select;
+}
+
+function interventionButton(parent,label,kind,handler) {
+  const button = addTextElement(parent,"button",label,"intervention-button " + (kind || ""));
+  button.type = "button";
+  button.addEventListener("click",handler);
+  return button;
+}
+
+function interventionMessage(parent,message,isError) {
+  const box = addTextElement(parent,"div",message,"form-message" + (isError ? " error" : ""));
+  return box;
+}
+
+function interventionStatusClass(status) {
+  if (status === "in_progress") return "status-progress";
+  if (status === "completed") return "status-completed";
+  if (status === "cancelled") return "status-cancelled";
+  return "";
+}
+
+async function loadInterventions() {
+  const panel = $("contentPanel");
+  $("contentTitle").textContent = "Interventions";
+  panel.replaceChildren();
+  addTextElement(panel,"p","Chargement des interventions...","empty");
+
+  const [propertyResult,jobResult,profileResult] = await Promise.all([
+    db.from("properties").select("id,name").order("name"),
+    db.from("interventions")
+      .select("id,property_id,title,category,description,priority,status,scheduled_at,assigned_to,completed_at,cost,notes,created_by,requested_at,started_at,started_by,created_at")
+      .order("scheduled_at",{ascending:true,nullsFirst:false})
+      .order("created_at",{ascending:false}),
+    db.from("profiles").select("id,full_name").order("full_name")
+  ]);
+
+  if (propertyResult.error || jobResult.error) {
+    panel.replaceChildren();
+    interventionMessage(panel,
+      "Impossible de charger les interventions : " +
+      (propertyResult.error?.message || jobResult.error?.message),true);
+    return;
+  }
+
+  interventionProperties = propertyResult.data || [];
+  interventionJobs = jobResult.data || [];
+  interventionProfiles = profileResult.data || [];
+  interventionTasks = {};
+
+  const ids = interventionJobs.map(job => job.id);
+  if (ids.length) {
+    const {data:tasks,error:taskError} = await db
+      .from("intervention_tasks")
+      .select("id,intervention_id,category,label,is_required,is_completed,completed_by,completed_at,sort_order")
+      .in("intervention_id",ids)
+      .order("sort_order",{ascending:true});
+    if (taskError) {
+      panel.replaceChildren();
+      interventionMessage(panel,"Impossible de charger les checklists : " + taskError.message,true);
+      return;
+    }
+    (tasks || []).forEach(task => {
+      if (!interventionTasks[task.intervention_id]) interventionTasks[task.intervention_id] = [];
+      interventionTasks[task.intervention_id].push(task);
+    });
+  }
+
+  renderInterventions();
+}
+
+function renderInterventions() {
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  const stats = document.createElement("div");
+  stats.className = "intervention-stats";
+  [
+    ["À traiter",interventionJobs.filter(x => x.status === "pending").length],
+    ["Planifiées",interventionJobs.filter(x => x.status === "scheduled").length],
+    ["En cours",interventionJobs.filter(x => x.status === "in_progress").length],
+    ["Terminées",interventionJobs.filter(x => x.status === "completed").length]
+  ].forEach(([label,count]) => {
+    const item = document.createElement("div");
+    item.className = "intervention-stat";
+    addTextElement(item,"strong",String(count));
+    addTextElement(item,"small",label);
+    stats.appendChild(item);
+  });
+  panel.appendChild(stats);
+
+  const form = document.createElement("form");
+  form.className = "panel cleaning-form intervention-form";
+  addTextElement(form,"h3","Nouvelle intervention");
+
+  const property = interventionSelect(
+    interventionProperties.map(x => ({label:x.name,value:x.id})),null);
+  property.required = true;
+  interventionField(form,"Logement",property);
+
+  const title = document.createElement("input");
+  title.type = "text";
+  title.placeholder = "Ex. Fuite sous l'évier";
+  title.maxLength = 120;
+  title.required = true;
+  interventionField(form,"Titre de l'intervention",title);
+
+  const category = interventionSelect(
+    interventionCategories.map(x => ({label:x,value:x})), "Autre");
+  interventionField(form,"Catégorie",category);
+
+  const priority = interventionSelect([
+    {label:"Basse",value:"low"},{label:"Normale",value:"normal"},
+    {label:"Haute",value:"high"},{label:"Urgente",value:"urgent"}
+  ],"normal");
+  interventionField(form,"Priorité",priority);
+
+  const scheduled = document.createElement("input");
+  scheduled.type = "datetime-local";
+  scheduled.required = true;
+  scheduled.value = interventionLocalDate();
+  interventionField(form,"Date et heure prévues",scheduled);
+
+  const description = document.createElement("textarea");
+  description.rows = 3;
+  description.placeholder = "Décrire le problème ou le travail à réaliser...";
+  interventionField(form,"Description",description);
+
+  const checklist = document.createElement("textarea");
+  checklist.rows = 4;
+  checklist.placeholder = "Une tâche par ligne (facultatif)\nEx. Couper l'arrivée d'eau\nRemplacer le joint\nTester l'installation";
+  interventionField(form,"Checklist de départ (une tâche par ligne)",checklist);
+
+  const submit = addTextElement(form,"button","Créer l'intervention","primary");
+  submit.type = "submit";
+  const message = addTextElement(form,"div","","form-message");
+  form.addEventListener("submit",async event => {
+    event.preventDefault();
+    if (!interventionProperties.length) {
+      message.textContent = "Aucun logement accessible pour ce compte.";
+      message.className = "form-message error";
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = "Création...";
+    message.textContent = "";
+    const {data:created,error} = await db.from("interventions").insert({
+      property_id:property.value,
+      title:title.value.trim(),
+      category:category.value,
+      description:description.value.trim() || null,
+      priority:priority.value,
+      status:"pending",
+      scheduled_at:new Date(scheduled.value).toISOString(),
+      created_by:currentUser.id,
+      requested_at:new Date().toISOString()
+    }).select("id").single();
+
+    if (error) {
+      message.textContent = "Création refusée : " + error.message;
+      message.className = "form-message error";
+      submit.disabled = false;
+      submit.textContent = "Créer l'intervention";
+      return;
+    }
+
+    const labels = checklist.value.split("\n").map(x => x.trim()).filter(Boolean);
+    if (labels.length) {
+      const tasks = labels.map((label,index) => ({
+        intervention_id:created.id,
+        category:category.value,
+        label,
+        is_required:true,
+        sort_order:index + 1
+      }));
+      const {error:taskError} = await db.from("intervention_tasks").insert(tasks);
+      if (taskError) {
+        alert("Intervention créée, mais la checklist n'a pas été enregistrée : " + taskError.message);
+      }
+    }
+
+    await loadInterventions();
+    if ($("calendarPanel")) await loadCalendarEvents();
+  });
+  panel.appendChild(form);
+
+  const heading = document.createElement("div");
+  heading.className = "intervention-list-heading";
+  addTextElement(heading,"h3","Suivi des interventions");
+  const filter = interventionSelect([
+    {label:"Toutes",value:"all"},
+    {label:"À traiter",value:"pending"},
+    {label:"Planifiées",value:"scheduled"},
+    {label:"En cours",value:"in_progress"},
+    {label:"Terminées",value:"completed"},
+    {label:"Annulées",value:"cancelled"}
+  ],interventionFilter);
+  filter.addEventListener("change",() => {
+    interventionFilter = filter.value;
+    renderInterventions();
+  });
+  heading.appendChild(filter);
+  panel.appendChild(heading);
+
+  const visibleJobs = interventionJobs.filter(job =>
+    interventionFilter === "all" || job.status === interventionFilter);
+  if (!visibleJobs.length) {
+    addTextElement(panel,"p",
+      interventionJobs.length
+        ? "Aucune intervention dans cette catégorie."
+        : "Aucune intervention pour le moment. Créez la première ci-dessus.",
+      "empty");
+    return;
+  }
+
+  visibleJobs.forEach(job => {
+    const card = document.createElement("section");
+    card.className = "cleaning-card intervention-card";
+    addTextElement(card,"h4",job.title);
+    const property = interventionProperties.find(x => x.id === job.property_id);
+    addTextElement(card,"div",
+      (property?.name || "Logement") + " · " +
+      (job.scheduled_at ? new Date(job.scheduled_at).toLocaleString("fr-FR") : "Date à définir"),
+      "cleaning-meta");
+
+    const meta = addTextElement(card,"div",
+      (job.category || "Autre") + " · Priorité " +
+      (interventionPriorityLabels[job.priority] || "Normale"),
+      "cleaning-meta");
+    const status = addTextElement(card,"span",
+      interventionStatusLabels[job.status] || job.status,
+      "cleaning-status " + interventionStatusClass(job.status));
+    status.setAttribute("aria-label","Statut");
+
+    const assignee = interventionProfiles.find(x => x.id === job.assigned_to);
+    if (assignee?.full_name) addTextElement(card,"div","Assignée à : " + assignee.full_name,"cleaning-meta");
+
+    if (job.description) addTextElement(card,"p",job.description,"intervention-description");
+
+    const actions = document.createElement("div");
+    actions.className = "intervention-actions";
+    if (job.status === "pending") {
+      interventionButton(actions,"Valider et planifier","primary-action",() => updateIntervention(job,{
+        status:"scheduled"
+      }));
+    }
+    if (job.status === "scheduled") {
+      interventionButton(actions,"Démarrer l'intervention","primary-action",() => updateIntervention(job,{
+        status:"in_progress",started_at:new Date().toISOString(),started_by:currentUser.id
+      }));
+    }
+    if (job.status === "in_progress") {
+      const tasks = interventionTasks[job.id] || [];
+      const requiredDone = tasks.filter(x => x.is_required).every(x => x.is_completed);
+      interventionButton(actions,"Terminer l'intervention","finish-action",() => {
+        if (!requiredDone) {
+          alert("Terminez d'abord toutes les tâches obligatoires de la checklist.");
+          return;
+        }
+        updateIntervention(job,{status:"completed",completed_at:new Date().toISOString()});
+      });
+    }
+    if (job.status !== "completed" && job.status !== "cancelled") {
+      interventionButton(actions,"Annuler","cancel-action",() => {
+        if (confirm("Annuler cette intervention ?")) updateIntervention(job,{status:"cancelled"});
+      });
+    }
+    card.appendChild(actions);
+
+    const details = document.createElement("details");
+    details.className = "intervention-details";
+    const summary = addTextElement(details,"summary","Détails, date et checklist");
+    summary.style.cursor = "pointer";
+
+    const dateEditor = document.createElement("input");
+    dateEditor.type = "datetime-local";
+    dateEditor.value = job.scheduled_at ? interventionLocalDate(job.scheduled_at) : "";
+    interventionField(details,"Date et heure prévues",dateEditor);
+    const assignment = interventionSelect([
+      {label:"Non attribuée",value:""},
+      ...interventionProfiles.map(x => ({label:x.full_name || "Membre",value:x.id}))
+    ],job.assigned_to || "");
+    interventionField(details,"Intervenant",assignment);
+    interventionButton(details,"Enregistrer date et attribution","secondary-action",async () => {
+      const patch = {
+        scheduled_at:dateEditor.value ? new Date(dateEditor.value).toISOString() : null,
+        assigned_to:assignment.value || null
+      };
+      await updateIntervention(job,patch);
+    });
+
+    if (job.status === "in_progress" || job.status === "completed") {
+      const tasks = interventionTasks[job.id] || [];
+      addTextElement(details,"h5","Checklist");
+      if (!tasks.length) {
+        addTextElement(details,"p","Aucune tâche enregistrée pour cette intervention.","empty");
+      } else {
+        const done = tasks.filter(x => x.is_completed).length;
+        addTextElement(details,"p",done + " / " + tasks.length + " tâches terminées","cleaning-meta");
+        tasks.forEach(task => {
+          const row = document.createElement("label");
+          row.className = "task-row";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = !!task.is_completed;
+          checkbox.disabled = job.status === "completed";
+          const text = addTextElement(row,"span",task.label);
+          if (task.completed_at) {
+            addTextElement(text,"small",
+              "Validée le " + new Date(task.completed_at).toLocaleString("fr-FR"));
+          }
+          row.insertBefore(checkbox,text);
+          details.appendChild(row);
+          checkbox.addEventListener("change",async () => {
+            checkbox.disabled = true;
+            const checked = checkbox.checked;
+            const {error} = await db.from("intervention_tasks").update({
+              is_completed:checked,
+              completed_by:checked ? currentUser.id : null,
+              completed_at:checked ? new Date().toISOString() : null
+            }).eq("id",task.id);
+            if (error) {
+              checkbox.checked = !checked;
+              checkbox.disabled = false;
+              alert("Impossible d'enregistrer la tâche : " + error.message);
+              return;
+            }
+            await loadInterventions();
+          });
+        });
+      }
+      const addTask = document.createElement("form");
+      addTask.className = "intervention-add-task";
+      const taskInput = document.createElement("input");
+      taskInput.placeholder = "Ajouter une tâche à la checklist";
+      taskInput.required = true;
+      const addTaskButton = addTextElement(addTask,"button","Ajouter","secondary-action");
+      addTaskButton.type = "submit";
+      addTask.appendChild(taskInput);
+      addTask.addEventListener("submit",async event => {
+        event.preventDefault();
+        addTaskButton.disabled = true;
+        const {error} = await db.from("intervention_tasks").insert({
+          intervention_id:job.id,category:job.category,label:taskInput.value.trim(),
+          is_required:true,sort_order:tasks.length + 1
+        });
+        if (error) {
+          alert("Impossible d'ajouter la tâche : " + error.message);
+          addTaskButton.disabled = false;
+          return;
+        }
+        await loadInterventions();
+      });
+      details.appendChild(addTask);
+
+      const notes = document.createElement("textarea");
+      notes.rows = 3;
+      notes.value = job.notes || "";
+      notes.placeholder = "Observations et compte rendu de l'intervention...";
+      interventionField(details,"Observations / compte rendu",notes);
+      interventionButton(details,"Enregistrer les observations","secondary-action",() =>
+        updateIntervention(job,{notes:notes.value.trim() || null}));
+    }
+
+    if (job.status === "completed") {
+      addTextElement(details,"p",
+        "Terminée le " + new Date(job.completed_at || job.created_at).toLocaleString("fr-FR"),
+        "cleaning-meta");
+    }
+    card.appendChild(details);
+    panel.appendChild(card);
+  });
+}
+
+async function updateIntervention(job,patch) {
+  const {error} = await db.from("interventions").update(patch).eq("id",job.id);
+  if (error) {
+    alert("Impossible de mettre à jour l'intervention : " + error.message);
+    return;
+  }
+  await loadInterventions();
+  if ($("calendarPanel")) await loadCalendarEvents();
+}
+
 function showModule(module) {
   if (module === "cleaning") {
     loadCleaning();
+    return;
+  }
+  if (module === "interventions") {
+    loadInterventions();
     return;
   }
 
