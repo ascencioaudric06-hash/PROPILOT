@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.2.6 | Property Management System</title>
+<title>PROPILOT V1.2.7 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -93,6 +93,10 @@ button {cursor:pointer}
 }
 .primary:disabled {opacity:.6}
 .revolut-pay-button {display:block;text-align:center;text-decoration:none;margin:16px 0 8px;background:#0666eb;color:#fff;border-radius:11px;padding:15px;font-weight:700}
+.bank-picker {margin:16px 0 8px;padding:15px;border:1px solid var(--border);border-radius:12px;background:#fbfcfa}
+.bank-picker label {display:block;font-size:13px;font-weight:700;color:var(--green);margin-bottom:8px}
+.bank-picker select {width:100%;padding:13px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text);font:inherit;margin-bottom:10px}
+.bank-picker button {margin:0}
 .secondary {
   background:none;
   border:0;
@@ -710,7 +714,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.6</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.7</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -3257,19 +3261,59 @@ async function loadFinance() {
   panel.appendChild(summary);
 
   if (isPropertyOwner || currentUserIsAdmin) {
-    const payButton = document.createElement("a");
-    payButton.className = "primary revolut-pay-button";
-    payButton.href = "revolut://app/payments";
-    payButton.target = "_self";
-    
-    payButton.textContent = currentUserIsAdmin && !isPropertyOwner
-      ? "Essai propriétaire · ouvrir Revolut"
-      : "Payer mes prestations avec Revolut";
-    panel.appendChild(payButton);
+    const bankPicker = document.createElement("div");
+    bankPicker.className = "bank-picker";
+    const bankLabel = document.createElement("label");
+    bankLabel.textContent = "Choisissez votre banque";
+    const bankSelect = document.createElement("select");
+    bankSelect.setAttribute("aria-label","Choisir votre banque");
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Sélectionner une banque…";
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    bankSelect.appendChild(placeholder);
+    const banks = [
+      ["credit-agricole","Crédit Agricole","https://www.credit-agricole.fr/"],
+      ["bnp","BNP Paribas","https://mabanque.bnpparibas/"],
+      ["societe-generale","Société Générale","https://particuliers.sg.fr/"],
+      ["banque-populaire","Banque Populaire","https://www.banquepopulaire.fr/"],
+      ["caisse-epargne","Caisse d'Épargne","https://www.caisse-epargne.fr/"],
+      ["credit-mutuel","Crédit Mutuel","https://www.creditmutuel.fr/"],
+      ["cic","CIC","https://www.cic.fr/"],
+      ["lcl","LCL","https://www.lcl.fr/"],
+      ["boursobank","BoursoBank","https://www.boursobank.com/"],
+      ["fortuneo","Fortuneo","https://www.fortuneo.fr/"],
+      ["banque-postale","La Banque Postale","https://www.labanquepostale.fr/"],
+      ["hello-bank","Hello bank!","https://www.hellobank.fr/"],
+      ["revolut","Revolut","revolut://app/payments"],
+      ["n26","N26","https://n26.com/fr-fr"]
+    ];
+    banks.forEach(([value,label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      bankSelect.appendChild(option);
+    });
+    const openBankButton = document.createElement("button");
+    openBankButton.type = "button";
+    openBankButton.className = "primary";
+    openBankButton.textContent = "Ouvrir ma banque";
+    openBankButton.disabled = true;
+    bankSelect.addEventListener("change",() => {
+      openBankButton.disabled = !bankSelect.value;
+    });
+    openBankButton.addEventListener("click",() => {
+      const selectedBank = banks.find(([value]) => value === bankSelect.value);
+      if (!selectedBank) return;
+      window.location.href = selectedBank[2];
+    });
+    bankPicker.appendChild(bankLabel);
+    bankPicker.appendChild(bankSelect);
+    bankPicker.appendChild(openBankButton);
+    panel.appendChild(bankPicker);
     addTextElement(panel,"p",
-      currentUserIsAdmin && !isPropertyOwner
-        ? "Mode test administrateur : ce bouton ouvre ton lien Revolut.Me. Aucun paiement n'est effectué automatiquement. Pour un essai à blanc, arrête-toi avant toute validation dans Revolut."
-        : "Le lien ouvre Revolut pour effectuer le paiement. Aucun paiement n'est déclenché automatiquement.",
+      "PROPILOT tente d'ouvrir l'application de la banque lorsqu'elle le permet. Sinon, son espace bancaire en ligne s'ouvre. Aucun paiement n'est déclenché automatiquement.",
       "cleaning-meta");
   }
 
