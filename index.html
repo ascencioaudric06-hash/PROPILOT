@@ -2295,6 +2295,10 @@ function renderInterventions() {
 }
 
 async function updateIntervention(job,patch) {
+  if (job.status === "completed") {
+    alert("Cette intervention est terminée et verrouillée. Aucune modification n'est possible.");
+    return;
+  }
   const {error} = await db.from("interventions").update(patch).eq("id",job.id);
   if (error) {
     alert("Impossible de mettre à jour l'intervention : " + error.message);
