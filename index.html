@@ -783,6 +783,11 @@ const $ = id => document.getElementById(id);
 let signupMode = false;
 let currentUser = null;
 let currentUserIsOperations = false;
+let activeModule = "properties";
+let realtimeChannel = null;
+let realtimeRefreshTimer = null;
+let realtimeRefreshPending = false;
+let selectedCleaningStatus = "pending";
 let calendarMonth = new Date();
 let calendarEvents = [];
 let calendarProperties = [];
@@ -864,6 +869,103 @@ $("forgotPassword").addEventListener("click", async () => {
   );
 });
 
+
+function refreshActiveModule() {
+  if (!currentUser) return;
+  if (activeModule === "cleaning") return loadCleaning();
+  if (activeModule === "interventions") return loadInterventions();
+  if (activeModule === "calendar") return loadCalendarEvents();
+  if (activeModule === "properties") return showProperties();
+  if (activeModule === "finance") return loadFinance();
+  if (activeModule === "rates") return loadRates();
+}
+
+function scheduleRealtimeRefresh() {
+  clearTimeout(realtimeRefreshTimer);
+  realtimeRefreshTimer = setTimeout(async () => {
+    const focused = document.activeElement;
+    if (focused && focused.matches("input,textarea,select,[contenteditable='true']")) {
+      realtimeRefreshPending = true;
+      return;
+    }
+    realtimeRefreshPending = false;
+    try {
+      await refreshActiveModule();
+    } catch (error) {
+      console.warn("Actualisation PROPILOT :", error);
+    }
+  }, 450);
+}
+
+document.addEventListener("focusout", () => {
+  if (realtimeRefreshPending) {
+    setTimeout(scheduleRealtimeRefresh, 120);
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && currentUser) {
+    scheduleRealtimeRefresh();
+  }
+});
+
+function startRealtimeSync() {
+  if (!currentUser) return;
+  if (realtimeChannel) db.removeChannel(realtimeChannel);
+
+  const watchedTables = [
+    "bookings",
+    "cleaning_jobs",
+    "cleaning_tasks",
+    "interventions",
+    "intervention_tasks",
+    "properties",
+    "property_attachments",
+    "service_entries",
+    "service_rates",
+    "service_rate_proposals"
+  ];
+
+  let channel = db.channel("propilot-live-" + currentUser.id);
+  watchedTables.forEach(table => {
+    channel = channel.on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table
+    }, payload => {
+      if (table === "property_attachments") {
+        const uploader = payload.new?.uploaded_by || payload.old?.uploaded_by;
+        if (uploader === currentUser?.id) return;
+      }
+
+      const moduleByTable = {
+        bookings: ["calendar"],
+        cleaning_jobs: ["cleaning","calendar"],
+        cleaning_tasks: ["cleaning"],
+        interventions: ["interventions","calendar"],
+        intervention_tasks: ["interventions"],
+        properties: ["properties","cleaning","interventions","calendar","rates","finance"],
+        property_attachments: ["cleaning","interventions","calendar"],
+        service_entries: ["finance"],
+        service_rates: ["rates"],
+        service_rate_proposals: ["rates"]
+      };
+
+      if ((moduleByTable[table] || []).includes(activeModule)) {
+        scheduleRealtimeRefresh();
+      }
+    });
+  });
+
+  realtimeChannel = channel.subscribe(status => {
+    if (status === "SUBSCRIBED") {
+      console.info("Synchronisation en direct PROPILOT active.");
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      console.warn("Synchronisation en direct PROPILOT indisponible :", status);
+    }
+  });
+}
+
 async function openApp(user) {
   currentUser = user;
   $("authScreen").classList.add("hidden");
@@ -895,6 +997,7 @@ async function openApp(user) {
 
   await showProperties();
   setupPushControls();
+  startRealtimeSync();
 
   const params = new URLSearchParams(window.location.search);
   const targetModule = params.get("open");
@@ -1017,6 +1120,7 @@ function addTextElement(parent, tag, value, className) {
 /* LOGEMENTS ET GPS */
 
 async function showProperties() {
+  activeModule = "properties";
   $("contentTitle").textContent = "Mes logements";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -1643,6 +1747,7 @@ if (!currentUserIsOperations) {
 }
 
 async function showCalendar() {
+  activeModule = "calendar";
   $("contentTitle").textContent = "Calendrier partagé";
 
   const panel = $("contentPanel");
@@ -1732,6 +1837,7 @@ async function updateCleaningStatus(job,status,button) {
 }
 
 async function loadCleaning() {
+  activeModule = "cleaning";
   $("contentTitle").textContent = "Ménages";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -1937,7 +2043,6 @@ function renderCleaning() {
     {value:"in_progress",label:"En cours"},
     {value:"completed",label:"Terminés"}
   ];
-  let selectedCleaningStatus = "pending";
   const renderCleaningList = () => {
     cleaningList.replaceChildren();
     const filteredJobs = cleaningJobs.filter(job => job.status === selectedCleaningStatus);
@@ -2303,6 +2408,7 @@ function interventionStatusClass(status) {
 }
 
 async function loadInterventions() {
+  activeModule = "interventions";
   const panel = $("contentPanel");
   $("contentTitle").textContent = "Interventions";
   panel.replaceChildren();
@@ -2798,6 +2904,7 @@ function rateMessage(parent,message,isError=false) {
 }
 
 async function loadRates() {
+  activeModule = "rates";
   $("contentTitle").textContent = "Tarifs et propositions";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -3051,6 +3158,7 @@ function renderRates() {
 }
 
 async function loadFinance() {
+  activeModule = "finance";
   $("contentTitle").textContent = "Finances";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -3178,6 +3286,7 @@ async function loadFinance() {
 }
 
 function showModule(module) {
+  activeModule = module;
   if (module === "finance") {
     loadFinance();
     return;
@@ -3222,7 +3331,8 @@ document.querySelectorAll("[data-module]").forEach(button => {
   });
 });
 
-$("logoutButton").addEventListener("click",async () => {
+ $("logoutButton").addEventListener("click",async () => {
+  if (realtimeChannel) { await db.removeChannel(realtimeChannel); realtimeChannel = null; }
   await db.auth.signOut();
   currentUser = null;
   $("appScreen").classList.add("hidden");
@@ -3231,6 +3341,7 @@ $("logoutButton").addEventListener("click",async () => {
 
 db.auth.onAuthStateChange((event,session) => {
   if (event === "SIGNED_OUT") {
+    if (realtimeChannel) { db.removeChannel(realtimeChannel); realtimeChannel = null; }
     $("appScreen").classList.add("hidden");
     $("authScreen").classList.remove("hidden");
   }
