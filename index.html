@@ -1384,19 +1384,21 @@ function renderCalendar() {
   });
 
   panel.appendChild(toolbar);
-const addBookingButton = document.createElement("button");
-addBookingButton.textContent = "+ Ajouter une réservation";
-addBookingButton.className = "primary-button";
-addBookingButton.style.marginBottom = "12px";
+if (!currentUserIsOperations) {
+  const addBookingButton = document.createElement("button");
+  addBookingButton.textContent = "+ Ajouter une réservation";
+  addBookingButton.className = "primary-button";
+  addBookingButton.style.marginBottom = "12px";
 
-const bookingFormContainer = document.createElement("div");
+  const bookingFormContainer = document.createElement("div");
 
-addBookingButton.addEventListener("click", () => {
-  showBookingForm(bookingFormContainer);
-});
+  addBookingButton.addEventListener("click", () => {
+    showBookingForm(bookingFormContainer);
+  });
 
-panel.appendChild(addBookingButton);
-panel.appendChild(bookingFormContainer);
+  panel.appendChild(addBookingButton);
+  panel.appendChild(bookingFormContainer);
+}
   const todayButton = addTextElement(panel,"button","Aujourd'hui");
   todayButton.type = "button";
   todayButton.style.cssText =
@@ -2360,7 +2362,7 @@ function renderInterventions() {
     };
     addTextElement(priceBox,"div",priceStatusLabels[job.cost_status] || "Prix à définir","price-status");
 
-    if (job.cost_status === "awaiting_intervenant" && currentUser.id === job.assigned_to) {
+    if (!currentUserIsOperations && job.cost_status === "awaiting_intervenant" && currentUser.id === job.assigned_to) {
       const priceInput = document.createElement("input");
       priceInput.type = "number";
       priceInput.min = "0.01";
@@ -2377,7 +2379,7 @@ function renderInterventions() {
         }
         updateInterventionPrice(job,amount,"awaiting_owner");
       });
-    } else if (job.cost_status === "awaiting_owner" && currentUser.id === job.created_by) {
+    } else if (!currentUserIsOperations && job.cost_status === "awaiting_owner" && currentUser.id === job.created_by) {
       const priceInput = document.createElement("input");
       priceInput.type = "number";
       priceInput.min = "0.01";
@@ -2394,7 +2396,7 @@ function renderInterventions() {
         }
         updateInterventionPrice(job,amount,"awaiting_intervenant");
       });
-    } else if (job.cost_status === "awaiting_intervenant" && !job.assigned_to) {
+    } else if (!currentUserIsOperations && job.cost_status === "awaiting_intervenant" && !job.assigned_to) {
       addTextElement(priceBox,"div","Attribuez d’abord un intervenant pour qu’il puisse répondre au prix.","price-status");
     }
     if (job.cost_status === "agreed" && job.cost_agreed_at) {
