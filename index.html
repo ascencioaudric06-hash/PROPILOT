@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.2.7 | Property Management System</title>
+<title>PROPILOT V1.2.8 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -93,6 +93,8 @@ button {cursor:pointer}
 }
 .primary:disabled {opacity:.6}
 .revolut-pay-button {display:block;text-align:center;text-decoration:none;margin:16px 0 8px;background:#0666eb;color:#fff;border-radius:11px;padding:15px;font-weight:700}
+.payment-report-select {display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 0;color:var(--green);font-size:13px;font-weight:650}
+.payment-report-select input {width:18px;height:18px;accent-color:var(--green)}
 .bank-picker {margin:16px 0 8px;padding:15px;border:1px solid var(--border);border-radius:12px;background:#fbfcfa}
 .bank-picker label {display:block;font-size:13px;font-weight:700;color:var(--green);margin-bottom:8px}
 .bank-picker select {width:100%;padding:13px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text);font:inherit;margin-bottom:10px}
@@ -714,7 +716,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.8</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -3200,7 +3202,7 @@ async function loadFinance() {
 
   const [entryResult,groupMemberResult,memberResult] = await Promise.all([
     db.from("service_entries")
-      .select("id,property_id,performed_by,title,description,total_amount,performed_at,payment_status,payment_month,intervention_id")
+      .select("id,property_id,performed_by,title,description,total_amount,performed_at,payment_status,paid_at,payment_month,intervention_id")
       .order("performed_at",{ascending:false}),
     db.from("finance_group_members").select("user_id"),
     db.from("property_members").select("role").eq("user_id",currentUser.id)
@@ -3241,7 +3243,7 @@ async function loadFinance() {
     profiles.find(profile => profile.id === userId)?.full_name ||
     (userId === currentUser.id ? "Moi" : "Intervenant");
 
-  const unpaid = entries.filter(entry => entry.payment_status === "unpaid");
+  const unpaid = entries.filter(entry => entry.payment_status !== "paid");
   const totalDue = unpaid.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
   const totalAmount = entries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
   const summary = document.createElement("div");
@@ -3327,7 +3329,7 @@ async function loadFinance() {
     const amount = Number(entry.total_amount || 0);
     totals.total += amount;
     totals.count += 1;
-    if (entry.payment_status === "unpaid") totals.due += amount;
+    if (entry.payment_status !== "paid") totals.due += amount;
   });
 
   if (isSharedAccount || isPropertyOwner) {
@@ -3353,6 +3355,42 @@ async function loadFinance() {
   }
 
   addTextElement(panel,"h3","Historique financier","section-title");
+  const selectedPaymentIds = new Set();
+  if (isPropertyOwner && entries.some(entry => entry.payment_status === "unpaid")) {
+    addTextElement(panel,"p","Cochez les prestations dont vous avez effectué le virement, puis signalez le paiement.","cleaning-meta");
+    const paymentActions = document.createElement("div");
+    paymentActions.className = "property-actions";
+    const reportButton = document.createElement("button");
+    reportButton.type = "button";
+    reportButton.className = "primary";
+    reportButton.textContent = "Signaler les prestations sélectionnées comme réglées";
+    reportButton.disabled = true;
+    reportButton.addEventListener("click",async () => {
+      const ids = [...selectedPaymentIds];
+      if (!ids.length) return;
+      reportButton.disabled = true;
+      reportButton.textContent = "Envoi du signalement…";
+      const {error} = await db.from("service_entries")
+        .update({payment_status:"reported"})
+        .in("id",ids)
+        .eq("payment_status","unpaid");
+      if (error) {
+        interventionMessage(panel,"Impossible de signaler le paiement : " + error.message,true);
+        reportButton.disabled = false;
+        reportButton.textContent = "Signaler les prestations sélectionnées comme réglées";
+        return;
+      }
+      loadFinance();
+    });
+    paymentActions.appendChild(reportButton);
+    panel.appendChild(paymentActions);
+    panel._refreshPaymentReportButton = () => {
+      reportButton.disabled = selectedPaymentIds.size === 0;
+      reportButton.textContent = selectedPaymentIds.size
+        ? "Signaler " + selectedPaymentIds.size + " prestation(s) comme réglée(s)"
+        : "Signaler les prestations sélectionnées comme réglées";
+    };
+  }
   if (!entries.length) {
     addTextElement(panel,"p","Aucune opération financière pour le moment. Les interventions apparaîtront automatiquement ici une fois terminées.","empty");
     return;
@@ -3370,8 +3408,49 @@ async function loadFinance() {
     addTextElement(card,"div",new Date(entry.performed_at).toLocaleDateString("fr-FR"),"cleaning-meta");
     if (entry.description) addTextElement(card,"p",entry.description,"intervention-description");
     addTextElement(card,"strong",rateMoney(entry.total_amount));
-    addTextElement(card,"span",entry.payment_status === "paid" ? "Réglé" : "À régler",
+    const paymentLabel = entry.payment_status === "paid"
+      ? "Réglé"
+      : entry.payment_status === "reported"
+        ? "Virement signalé · vérification en attente"
+        : "À régler";
+    addTextElement(card,"span",paymentLabel,
       "cleaning-status " + (entry.payment_status === "paid" ? "status-completed" : "status-progress"));
+    if (isPropertyOwner && entry.payment_status === "unpaid") {
+      const selectLabel = document.createElement("label");
+      selectLabel.className = "payment-report-select";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.addEventListener("change",() => {
+        if (checkbox.checked) selectedPaymentIds.add(entry.id);
+        else selectedPaymentIds.delete(entry.id);
+        panel._refreshPaymentReportButton?.();
+      });
+      selectLabel.appendChild(checkbox);
+      selectLabel.appendChild(document.createTextNode(" J'ai effectué ce virement"));
+      card.appendChild(selectLabel);
+    }
+    if (currentUserIsAdmin && entry.payment_status === "reported") {
+      const confirmButton = document.createElement("button");
+      confirmButton.type = "button";
+      confirmButton.className = "primary";
+      confirmButton.textContent = "Confirmer le virement reçu";
+      confirmButton.addEventListener("click",async () => {
+        confirmButton.disabled = true;
+        confirmButton.textContent = "Confirmation…";
+        const {error} = await db.from("service_entries")
+          .update({payment_status:"paid",paid_at:new Date().toISOString()})
+          .eq("id",entry.id)
+          .eq("payment_status","reported");
+        if (error) {
+          interventionMessage(card,"Impossible de confirmer le règlement : " + error.message,true);
+          confirmButton.disabled = false;
+          confirmButton.textContent = "Confirmer le virement reçu";
+          return;
+        }
+        loadFinance();
+      });
+      card.appendChild(confirmButton);
+    }
     panel.appendChild(card);
   });
 }
