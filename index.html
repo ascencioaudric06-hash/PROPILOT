@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.3.2 | Property Management System</title>
+<title>PROPILOT V1.3.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -169,6 +169,25 @@ main {
   color:var(--green);
   font-size:17px;
   margin:25px 0 14px;
+}
+.module-page {animation:modulePageIn .18s ease-out}
+.back-dashboard {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  border:1px solid var(--border);
+  background:#fff;
+  color:var(--green);
+  border-radius:10px;
+  padding:10px 14px;
+  font-size:13px;
+  font-weight:650;
+  margin:0 0 10px;
+}
+.module-page > .section-title {margin:12px 0 14px}
+@keyframes modulePageIn {
+  from {opacity:0;transform:translateY(5px)}
+  to {opacity:1;transform:translateY(0)}
 }
 .modules {
   display:grid;
@@ -716,69 +735,69 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3.3</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
 
   <main>
-    <section class="welcome">
-      <small>VOTRE ESPACE DE GESTION</small>
-      <h2 id="welcomeName">Bienvenue</h2>
-      <span class="role" id="userRole">Membre</span>
+    <section id="dashboardHome">
+      <section class="welcome">
+        <small>VOTRE ESPACE DE GESTION</small>
+        <h2 id="welcomeName">Bienvenue</h2>
+        <span class="role" id="userRole">Membre</span>
+      </section>
+
+      <section class="push-setup hidden" id="pushSetup">
+        <div class="push-setup-copy">
+          <strong>Notifications PROPILOT</strong>
+          <small id="pushStatus">Recevez les nouvelles demandes directement sur ce téléphone.</small>
+        </div>
+        <button type="button" id="enablePushButton">Activer les notifications</button>
+      </section>
+
+      <h3 class="section-title">Votre tableau de bord</h3>
+
+      <section class="modules">
+        <button class="module" data-module="properties">
+          <div class="module-icon">⌂</div>
+          <strong>Mes logements</strong>
+          <small>Consulter les propriétés</small>
+        </button>
+        <button class="module" data-module="calendar">
+          <div class="module-icon">▦</div>
+          <strong>Calendrier</strong>
+          <small>Arrivées et interventions</small>
+        </button>
+        <button class="module" data-module="cleaning">
+          <div class="module-icon">✧</div>
+          <strong>Ménages</strong>
+          <small>Suivi des prestations</small>
+        </button>
+        <button class="module" data-module="interventions">
+          <div class="module-icon">⚒</div>
+          <strong>Interventions</strong>
+          <small>Travaux et maintenance</small>
+        </button>
+        <button class="module" data-module="rates">
+          <div class="module-icon">€</div>
+          <strong>Tarifs</strong>
+          <small>Prestations et propositions</small>
+        </button>
+        <button class="module" data-module="finance">
+          <div class="module-icon">◈</div>
+          <strong>Finances</strong>
+          <small>Suivi des règlements</small>
+        </button>
+      </section>
     </section>
 
-    <section class="push-setup hidden" id="pushSetup">
-      <div class="push-setup-copy">
-        <strong>Notifications PROPILOT</strong>
-        <small id="pushStatus">Recevez les nouvelles demandes directement sur ce téléphone.</small>
-      </div>
-      <button type="button" id="enablePushButton">Activer les notifications</button>
-    </section>
-
-    <h3 class="section-title">Votre tableau de bord</h3>
-
-    <section class="modules">
-      <button class="module" data-module="properties">
-        <div class="module-icon">⌂</div>
-        <strong>Mes logements</strong>
-        <small>Consulter les propriétés</small>
-      </button>
-
-      <button class="module" data-module="calendar">
-        <div class="module-icon">▦</div>
-        <strong>Calendrier</strong>
-        <small>Arrivées et interventions</small>
-      </button>
-
-      <button class="module" data-module="cleaning">
-        <div class="module-icon">✧</div>
-        <strong>Ménages</strong>
-        <small>Suivi des prestations</small>
-      </button>
-
-      <button class="module" data-module="interventions">
-        <div class="module-icon">⚒</div>
-        <strong>Interventions</strong>
-        <small>Travaux et maintenance</small>
-      </button>
-
-      <button class="module" data-module="rates">
-        <div class="module-icon">€</div>
-        <strong>Tarifs</strong>
-        <small>Prestations et propositions</small>
-      </button>
-
-      <button class="module" data-module="finance">
-        <div class="module-icon">◈</div>
-        <strong>Finances</strong>
-        <small>Suivi des règlements</small>
-      </button>
-    </section>
-
-    <h3 class="section-title" id="contentTitle">Mes logements</h3>
-    <section class="panel" id="contentPanel">
-      <div class="empty">Chargement de vos logements...</div>
+    <section id="modulePage" class="module-page hidden">
+      <button type="button" id="backToDashboard" class="back-dashboard">← Tableau de bord</button>
+      <h3 class="section-title" id="contentTitle">Mes logements</h3>
+      <section class="panel" id="contentPanel">
+        <div class="empty">Sélectionnez une rubrique.</div>
+      </section>
     </section>
   </main>
 
@@ -1013,7 +1032,7 @@ async function openApp(user) {
     $("userRole").textContent = "Gestionnaire opérationnelle";
   }
 
-  await showProperties();
+  showDashboardHome();
   setupPushControls();
   startRealtimeSync();
 
@@ -1135,10 +1154,25 @@ function addTextElement(parent, tag, value, className) {
   return element;
 }
 
+function showModulePage() {
+  $("dashboardHome").classList.add("hidden");
+  $("modulePage").classList.remove("hidden");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function showDashboardHome() {
+  $("modulePage").classList.add("hidden");
+  $("dashboardHome").classList.remove("hidden");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+$("backToDashboard").addEventListener("click",showDashboardHome);
+
 /* LOGEMENTS ET GPS */
 
 async function showProperties() {
   activeModule = "properties";
+  showModulePage();
   $("contentTitle").textContent = "Mes logements";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -1766,6 +1800,7 @@ if (!currentUserIsOperations) {
 
 async function showCalendar() {
   activeModule = "calendar";
+  showModulePage();
   $("contentTitle").textContent = "Calendrier partagé";
 
   const panel = $("contentPanel");
@@ -1856,6 +1891,7 @@ async function updateCleaningStatus(job,status,button) {
 
 async function loadCleaning() {
   activeModule = "cleaning";
+  showModulePage();
   $("contentTitle").textContent = "Ménages";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -2445,6 +2481,7 @@ function interventionStatusClass(status) {
 
 async function loadInterventions() {
   activeModule = "interventions";
+  showModulePage();
   const panel = $("contentPanel");
   $("contentTitle").textContent = "Interventions";
   panel.replaceChildren();
@@ -2978,6 +3015,7 @@ function rateMessage(parent,message,isError=false) {
 
 async function loadRates() {
   activeModule = "rates";
+  showModulePage();
   $("contentTitle").textContent = "Tarifs et propositions";
   const panel = $("contentPanel");
   panel.replaceChildren();
@@ -3232,6 +3270,7 @@ function renderRates() {
 
 async function loadFinance() {
   activeModule = "finance";
+  showModulePage();
   $("contentTitle").textContent = "Finances";
   const panel = $("contentPanel");
   panel.replaceChildren();
