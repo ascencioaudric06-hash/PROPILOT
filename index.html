@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.2.3 | Property Management System</title>
+<title>PROPILOT V1.2.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -92,6 +92,7 @@ button {cursor:pointer}
   font-weight:650;
 }
 .primary:disabled {opacity:.6}
+.revolut-pay-button {display:block;text-align:center;text-decoration:none;margin:16px 0 8px;background:#0666eb;color:#fff;border-radius:11px;padding:15px;font-weight:700}
 .secondary {
   background:none;
   border:0;
@@ -709,7 +710,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.4</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -3252,6 +3253,19 @@ async function loadFinance() {
     summary.appendChild(item);
   });
   panel.appendChild(summary);
+
+  if (isPropertyOwner) {
+    const payButton = document.createElement("a");
+    payButton.className = "primary revolut-pay-button";
+    payButton.href = "https://revolut.me/audricvtto";
+    payButton.target = "_blank";
+    payButton.rel = "noopener noreferrer";
+    payButton.textContent = "Payer mes prestations avec Revolut";
+    panel.appendChild(payButton);
+    addTextElement(panel,"p",
+      "Le lien ouvre Revolut pour effectuer le paiement. Aucun paiement n'est déclenché automatiquement.",
+      "cleaning-meta");
+  }
 
   const personTotals = new Map();
   entries.forEach(entry => {
