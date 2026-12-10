@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.2.4 | Property Management System</title>
+<title>PROPILOT V1.2.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -710,7 +710,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.4</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.2.5</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -793,6 +793,7 @@ const $ = id => document.getElementById(id);
 let signupMode = false;
 let currentUser = null;
 let currentUserIsOperations = false;
+let currentUserIsAdmin = false;
 let activeModule = "properties";
 let realtimeChannel = null;
 let realtimeRefreshTimer = null;
@@ -994,12 +995,13 @@ async function openApp(user) {
   }
 
   const {data: isAdmin, error: adminError} = await db.rpc("is_app_admin");
+  currentUserIsAdmin = !adminError && isAdmin === true;
   const {data: memberships} = await db.from("property_members").select("role").eq("user_id",user.id);
   currentUserIsOperations = !adminError && isAdmin === true
     ? false
     : (memberships || []).some(item => item.role === "operations");
 
-  if (!adminError && isAdmin === true) {
+  if (currentUserIsAdmin) {
     $("userRole").textContent = "Administrateur";
   } else if (currentUserIsOperations) {
     $("userRole").textContent = "Gestionnaire opérationnelle";
@@ -3254,16 +3256,20 @@ async function loadFinance() {
   });
   panel.appendChild(summary);
 
-  if (isPropertyOwner) {
+  if (isPropertyOwner || currentUserIsAdmin) {
     const payButton = document.createElement("a");
     payButton.className = "primary revolut-pay-button";
     payButton.href = "https://revolut.me/audricvtto";
     payButton.target = "_blank";
     payButton.rel = "noopener noreferrer";
-    payButton.textContent = "Payer mes prestations avec Revolut";
+    payButton.textContent = currentUserIsAdmin && !isPropertyOwner
+      ? "Essai propriétaire · ouvrir Revolut"
+      : "Payer mes prestations avec Revolut";
     panel.appendChild(payButton);
     addTextElement(panel,"p",
-      "Le lien ouvre Revolut pour effectuer le paiement. Aucun paiement n'est déclenché automatiquement.",
+      currentUserIsAdmin && !isPropertyOwner
+        ? "Mode test administrateur : ce bouton ouvre ton lien Revolut.Me. Aucun paiement n'est effectué automatiquement. Pour un essai à blanc, arrête-toi avant toute validation dans Revolut."
+        : "Le lien ouvre Revolut pour effectuer le paiement. Aucun paiement n'est déclenché automatiquement.",
       "cleaning-meta");
   }
 
