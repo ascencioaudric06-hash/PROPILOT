@@ -3,13 +3,14 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#123c32">
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V2.0.4 | Property Management System</title>
+<meta name="apple-mobile-web-app-title" content="PROPILOT">
+<title>PROPILOT V2.0.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -703,7 +704,7 @@ main {
 .notification-target{outline:2px solid var(--gold);outline-offset:3px;scroll-margin-top:18px}
 @media(max-width:420px){.push-setup{align-items:flex-start;flex-direction:column}.push-setup button{width:100%}}
 
-/* PROPILOT V2.0.4 · identité visuelle */
+/* PROPILOT V2.0.5 · identité visuelle */
 :root {
   --green:#173b32;
   --green2:#28594b;
@@ -799,6 +800,44 @@ main {max-width:940px;padding:24px 18px 110px}
   .module {min-height:125px;padding:15px 12px}
   .module strong {font-size:13px}
   .module small {font-size:10px}
+}
+
+
+/* PROPILOT V2.0.5 · confort iOS, Android et écrans avec encoches */
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+body { overflow-x:hidden; }
+.auth-screen {
+  min-height:100vh;
+  min-height:100dvh;
+  padding-top:calc(24px + env(safe-area-inset-top, 0px));
+  padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.app-header { padding-top:calc(17px + env(safe-area-inset-top, 0px)); }
+main { padding-bottom:calc(110px + env(safe-area-inset-bottom, 0px)); }
+.bottom { padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
+button, input, select, textarea { -webkit-tap-highlight-color:transparent; }
+button { touch-action:manipulation; }
+@media(max-width:600px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size:16px !important; }
+  .primary, .logout, .mode-toggle, .status-action, .intervention-button,
+  .back-dashboard, .calendar-toolbar button, .media-save, .push-setup button {
+    min-height:44px;
+  }
+}
+@media(max-width:360px) {
+  .app-header { align-items:flex-start; flex-wrap:wrap; gap:10px; }
+  .header-actions { width:100%; justify-content:flex-end; }
+  .header-brand { font-size:18px; }
+  main { padding-left:12px; padding-right:12px; }
+  .panel { padding:14px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *, *::before, *::after {
+    scroll-behavior:auto !important;
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
 }
 
 </style>
@@ -1204,7 +1243,7 @@ async function setupPushControls() {
     button.disabled = true;
     return;
   }
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   if (isIOS && !isStandalone) {
     status.textContent = "Sur iPhone, ouvrez PROPILOT depuis son icône sur l'écran d'accueil pour activer les notifications.";
