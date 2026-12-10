@@ -2185,22 +2185,26 @@ function renderInterventions() {
     const summary = addTextElement(details,"summary","Détails, date et checklist");
     summary.style.cursor = "pointer";
 
-    const dateEditor = document.createElement("input");
-    dateEditor.type = "datetime-local";
-    dateEditor.value = job.scheduled_at ? interventionLocalDate(job.scheduled_at) : "";
-    interventionField(details,"Date et heure prévues",dateEditor);
-    const assignment = interventionSelect([
-      {label:"Non attribuée",value:""},
-      ...interventionProfiles.map(x => ({label:x.full_name || "Membre",value:x.id}))
-    ],job.assigned_to || "");
-    interventionField(details,"Intervenant",assignment);
-    interventionButton(details,"Enregistrer date et attribution","secondary-action",async () => {
-      const patch = {
-        scheduled_at:dateEditor.value ? new Date(dateEditor.value).toISOString() : null,
-        assigned_to:assignment.value || null
-      };
-      await updateIntervention(job,patch);
-    });
+    if (job.status !== "completed") {
+      const dateEditor = document.createElement("input");
+      dateEditor.type = "datetime-local";
+      dateEditor.value = job.scheduled_at ? interventionLocalDate(job.scheduled_at) : "";
+      interventionField(details,"Date et heure prévues",dateEditor);
+      const assignment = interventionSelect([
+        {label:"Non attribuée",value:""},
+        ...interventionProfiles.map(x => ({label:x.full_name || "Membre",value:x.id}))
+      ],job.assigned_to || "");
+      interventionField(details,"Intervenant",assignment);
+      interventionButton(details,"Enregistrer date et attribution","secondary-action",async () => {
+        const patch = {
+          scheduled_at:dateEditor.value ? new Date(dateEditor.value).toISOString() : null,
+          assigned_to:assignment.value || null
+        };
+        await updateIntervention(job,patch);
+      });
+    } else {
+      addTextElement(details,"p","Intervention terminée : dossier verrouillé en lecture seule.","cleaning-meta");
+    }
 
     if (job.status === "in_progress" || job.status === "completed") {
       const tasks = interventionTasks[job.id] || [];
@@ -2242,37 +2246,42 @@ function renderInterventions() {
           });
         });
       }
-      const addTask = document.createElement("form");
-      addTask.className = "intervention-add-task";
-      const taskInput = document.createElement("input");
-      taskInput.placeholder = "Ajouter une tâche à la checklist";
-      taskInput.required = true;
-      const addTaskButton = addTextElement(addTask,"button","Ajouter","secondary-action");
-      addTaskButton.type = "submit";
-      addTask.appendChild(taskInput);
-      addTask.addEventListener("submit",async event => {
-        event.preventDefault();
-        addTaskButton.disabled = true;
-        const {error} = await db.from("intervention_tasks").insert({
-          intervention_id:job.id,category:job.category,label:taskInput.value.trim(),
-          is_required:true,sort_order:tasks.length + 1
+      if (job.status === "in_progress") {
+        const addTask = document.createElement("form");
+        addTask.className = "intervention-add-task";
+        const taskInput = document.createElement("input");
+        taskInput.placeholder = "Ajouter une tâche à la checklist";
+        taskInput.required = true;
+        const addTaskButton = addTextElement(addTask,"button","Ajouter","secondary-action");
+        addTaskButton.type = "submit";
+        addTask.appendChild(taskInput);
+        addTask.addEventListener("submit",async event => {
+          event.preventDefault();
+          addTaskButton.disabled = true;
+          const {error} = await db.from("intervention_tasks").insert({
+            intervention_id:job.id,category:job.category,label:taskInput.value.trim(),
+            is_required:true,sort_order:tasks.length + 1
+          });
+          if (error) {
+            alert("Impossible d'ajouter la tâche : " + error.message);
+            addTaskButton.disabled = false;
+            return;
+          }
+          await loadInterventions();
         });
-        if (error) {
-          alert("Impossible d'ajouter la tâche : " + error.message);
-          addTaskButton.disabled = false;
-          return;
-        }
-        await loadInterventions();
-      });
-      details.appendChild(addTask);
+        details.appendChild(addTask);
 
-      const notes = document.createElement("textarea");
-      notes.rows = 3;
-      notes.value = job.notes || "";
-      notes.placeholder = "Observations et compte rendu de l'intervention...";
-      interventionField(details,"Observations / compte rendu",notes);
-      interventionButton(details,"Enregistrer les observations","secondary-action",() =>
-        updateIntervention(job,{notes:notes.value.trim() || null}));
+        const notes = document.createElement("textarea");
+        notes.rows = 3;
+        notes.value = job.notes || "";
+        notes.placeholder = "Observations et compte rendu de l'intervention...";
+        interventionField(details,"Observations / compte rendu",notes);
+        interventionButton(details,"Enregistrer les observations","secondary-action",() =>
+          updateIntervention(job,{notes:notes.value.trim() || null}));
+      } else if (job.status === "completed" && job.notes) {
+        addTextElement(details,"h5","Observations / compte rendu");
+        addTextElement(details,"p",job.notes,"cleaning-meta");
+      }
     }
 
     if (job.status === "completed") {
