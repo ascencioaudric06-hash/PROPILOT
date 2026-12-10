@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.1.4 | Property Management System</title>
+<title>PROPILOT V1.1.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -685,7 +685,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.4</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.5</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -757,6 +757,7 @@ const $ = id => document.getElementById(id);
 
 let signupMode = false;
 let currentUser = null;
+let currentUserIsOperations = false;
 let calendarMonth = new Date();
 let calendarEvents = [];
 let calendarProperties = [];
@@ -856,9 +857,15 @@ async function openApp(user) {
   }
 
   const {data: isAdmin, error: adminError} = await db.rpc("is_app_admin");
+  const {data: memberships} = await db.from("property_members").select("role").eq("user_id",user.id);
+  currentUserIsOperations = !adminError && isAdmin === true
+    ? false
+    : (memberships || []).some(item => item.role === "operations");
 
   if (!adminError && isAdmin === true) {
     $("userRole").textContent = "Administrateur";
+  } else if (currentUserIsOperations) {
+    $("userRole").textContent = "Gestionnaire opérationnelle";
   }
 
   await showProperties();
@@ -1626,6 +1633,7 @@ function renderCleaning() {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
+  if (!currentUserIsOperations) {
   const form = document.createElement("form");
   form.className = "cleaning-form panel";
   addTextElement(form,"h3","Nouvelle mission de ménage");
@@ -1773,6 +1781,7 @@ function renderCleaning() {
   });
 
   panel.appendChild(form);
+  }
 
   addTextElement(panel,"h3","Missions de ménage","section-title");
 
@@ -1818,7 +1827,7 @@ function renderCleaning() {
       "cleaning-status " + cleaningStatusClass(job.status)
     );
 
-    if (job.status === "pending") {
+    if (!currentUserIsOperations && job.status === "pending") {
       const startButton = addTextElement(
         card,
         "button",
@@ -1829,7 +1838,7 @@ function renderCleaning() {
       startButton.addEventListener("click",() => {
         updateCleaningStatus(job,"in_progress",startButton);
       });
-    } else if (job.status === "in_progress") {
+    } else if (!currentUserIsOperations && job.status === "in_progress") {
       const finishButton = addTextElement(
         card,
         "button",
@@ -1855,11 +1864,13 @@ function renderCleaning() {
     addTextElement(checkout,"p","Photos des dégradations, du logement très sale ou des éléments manquants. Aucun ajout à la checklist.");
     const checkoutNotes = document.createElement("textarea");
     checkoutNotes.className = "media-notes";
+    checkoutNotes.readOnly = currentUserIsOperations;
     checkoutNotes.placeholder = "Observations facultatives...";
     checkoutNotes.value = job.checkout_notes || "";
     checkout.appendChild(checkoutNotes);
     const saveCheckoutNotes = addTextElement(checkout,"button","Enregistrer les observations","media-save");
     saveCheckoutNotes.type = "button";
+    saveCheckoutNotes.hidden = currentUserIsOperations;
     saveCheckoutNotes.addEventListener("click",async () => {
       saveCheckoutNotes.disabled = true;
       const {error} = await db.from("cleaning_jobs").update({checkout_notes:checkoutNotes.value.trim() || null}).eq("id",job.id);
@@ -1868,9 +1879,9 @@ function renderCleaning() {
       saveCheckoutNotes.disabled = false;
     });
     card.appendChild(checkout);
-    renderAttachmentSection(checkout,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_checkout",title:"Ajouter des photos du check-out",canUpload:true});
-    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:true});
-    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:true});
+    renderAttachmentSection(checkout,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_checkout",title:"Photos du check-out",canUpload:!currentUserIsOperations});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:!currentUserIsOperations});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:!currentUserIsOperations});
   });
 }
 
@@ -1928,17 +1939,21 @@ function renderCheckinReport(parent,event){
   const section=document.createElement("section");section.className="media-section";
   addTextElement(section,"h5","Contrôle check-in");
   addTextElement(section,"p","Photos et observations des anomalies constatées avant l'arrivée des voyageurs : propreté, mobilier, équipements ou dégradations.");
-  const notes=document.createElement("textarea");notes.className="media-notes";notes.placeholder="Observations du contrôle check-in...";notes.value=event.checkin_notes||"";
-  section.appendChild(notes);
-  const save=addTextElement(section,"button","Enregistrer les observations","media-save");save.type="button";
-  save.addEventListener("click",async()=>{
-    save.disabled=true;
-    const {error}=await db.from("bookings").update({checkin_notes:notes.value.trim()||null}).eq("id",event.booking_id);
-    if(error)alert("Impossible d'enregistrer les observations : "+error.message);else save.textContent="Observations enregistrées";
-    save.disabled=false;
-  });
+  if(currentUserIsOperations){
+    if(event.checkin_notes)addTextElement(section,"p",event.checkin_notes,"cleaning-meta");
+  }else{
+    const notes=document.createElement("textarea");notes.className="media-notes";notes.placeholder="Observations du contrôle check-in...";notes.value=event.checkin_notes||"";
+    section.appendChild(notes);
+    const save=addTextElement(section,"button","Enregistrer les observations","media-save");save.type="button";
+    save.addEventListener("click",async()=>{
+      save.disabled=true;
+      const {error}=await db.from("bookings").update({checkin_notes:notes.value.trim()||null}).eq("id",event.booking_id);
+      if(error)alert("Impossible d'enregistrer les observations : "+error.message);else save.textContent="Observations enregistrées";
+      save.disabled=false;
+    });
+  }
   parent.appendChild(section);
-  renderAttachmentSection(section,{propertyId:event.property_id,parentField:"booking_id",parentId:event.booking_id,category:"checkin",title:"Ajouter des photos du check-in",canUpload:true});
+  renderAttachmentSection(section,{propertyId:event.property_id,parentField:"booking_id",parentId:event.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!currentUserIsOperations});
 }
 async function loadCleaningTasks(job,taskArea) {
   const {data:tasks,error} = await db
@@ -1987,6 +2002,7 @@ async function loadCleaningTasks(job,taskArea) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.checked = !!task.is_completed;
+    checkbox.disabled = currentUserIsOperations;
 
     const textBox = document.createElement("span");
     textBox.textContent = task.label || "Tâche";
@@ -2011,7 +2027,7 @@ async function loadCleaningTasks(job,taskArea) {
     row.appendChild(textBox);
     taskArea.appendChild(row);
 
-    checkbox.addEventListener("change",async () => {
+    if (!currentUserIsOperations) checkbox.addEventListener("change",async () => {
       checkbox.disabled = true;
       const checked = checkbox.checked;
 
@@ -2174,6 +2190,7 @@ function renderInterventions() {
   });
   panel.appendChild(stats);
 
+  if (!currentUserIsOperations) {
   const form = document.createElement("form");
   form.className = "panel cleaning-form intervention-form";
   addTextElement(form,"h3","Nouvelle intervention");
@@ -2277,6 +2294,7 @@ function renderInterventions() {
     if ($("calendarPanel")) await loadCalendarEvents();
   });
   panel.appendChild(form);
+  }
 
   const heading = document.createElement("div");
   heading.className = "intervention-list-heading";
@@ -2384,6 +2402,7 @@ function renderInterventions() {
     }
     card.appendChild(priceBox);
 
+    if (!currentUserIsOperations) {
     const actions = document.createElement("div");
     actions.className = "intervention-actions";
     if (job.status === "pending") {
@@ -2415,13 +2434,14 @@ function renderInterventions() {
       });
     }
     card.appendChild(actions);
+    }
 
     const details = document.createElement("details");
     details.className = "intervention-details";
     const summary = addTextElement(details,"summary","Détails, date et checklist");
     summary.style.cursor = "pointer";
 
-    if (job.status !== "completed") {
+    if (job.status !== "completed" && !currentUserIsOperations) {
       const dateEditor = document.createElement("input");
       dateEditor.type = "datetime-local";
       dateEditor.value = job.scheduled_at ? interventionLocalDate(job.scheduled_at) : "";
@@ -2439,7 +2459,7 @@ function renderInterventions() {
         await updateIntervention(job,patch);
       });
     } else {
-      addTextElement(details,"p","Intervention terminée : dossier verrouillé en lecture seule.","cleaning-meta");
+      addTextElement(details,"p",currentUserIsOperations ? "Consultation en lecture seule." : "Intervention terminée : dossier verrouillé en lecture seule.","cleaning-meta");
     }
 
     if (job.status === "in_progress" || job.status === "completed") {
@@ -2456,7 +2476,7 @@ function renderInterventions() {
           const checkbox = document.createElement("input");
           checkbox.type = "checkbox";
           checkbox.checked = !!task.is_completed;
-          checkbox.disabled = job.status === "completed";
+          checkbox.disabled = job.status === "completed" || currentUserIsOperations;
           const text = addTextElement(row,"span",task.label);
           if (task.completed_at) {
             addTextElement(text,"small",
@@ -2464,7 +2484,7 @@ function renderInterventions() {
           }
           row.insertBefore(checkbox,text);
           details.appendChild(row);
-          checkbox.addEventListener("change",async () => {
+          if (!currentUserIsOperations) checkbox.addEventListener("change",async () => {
             checkbox.disabled = true;
             const checked = checkbox.checked;
             const {error} = await db.from("intervention_tasks").update({
@@ -2482,7 +2502,7 @@ function renderInterventions() {
           });
         });
       }
-      if (job.status === "in_progress") {
+      if (job.status === "in_progress" && !currentUserIsOperations) {
         const addTask = document.createElement("form");
         addTask.className = "intervention-add-task";
         const taskInput = document.createElement("input");
@@ -2514,7 +2534,7 @@ function renderInterventions() {
         interventionField(details,"Observations / compte rendu",notes);
         interventionButton(details,"Enregistrer les observations","secondary-action",() =>
           updateIntervention(job,{notes:notes.value.trim() || null}));
-      } else if (job.status === "completed" && job.notes) {
+      } else if ((job.status === "completed" || currentUserIsOperations) && job.notes) {
         addTextElement(details,"h5","Observations / compte rendu");
         addTextElement(details,"p",job.notes,"cleaning-meta");
       }
@@ -2526,7 +2546,7 @@ function renderInterventions() {
         "cleaning-meta");
     }
     card.appendChild(details);
-    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"intervention_id",parentId:job.id,category:"intervention",title:"Photos et pièces visuelles",canUpload:job.status !== "completed"});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"intervention_id",parentId:job.id,category:"intervention",title:"Photos et pièces visuelles",canUpload:!currentUserIsOperations && job.status !== "completed"});
     panel.appendChild(card);
   });
 }
@@ -2653,6 +2673,7 @@ function renderRates() {
   });
 
   addTextElement(panel,"h3","Côté propriétaire · proposer une modification","rates-section-title");
+  if (!currentUserIsOperations) {
   const proposalForm = document.createElement("form");
   proposalForm.className = "panel cleaning-form intervention-form";
 
@@ -2735,7 +2756,9 @@ function renderRates() {
     await loadRates();
   });
   panel.appendChild(proposalForm);
+  }
 
+  if (!currentUserIsOperations) {
   addTextElement(panel,"h3","Côté gestion · créer un tarif fixe","rates-section-title");
   const createForm = document.createElement("form");
   createForm.className = "panel cleaning-form intervention-form";
@@ -2796,6 +2819,7 @@ function renderRates() {
     await loadRates();
   });
   panel.appendChild(createForm);
+  }
 
   addTextElement(panel,"h3","Demandes de modification","rates-section-title");
   if (!rateProposals.length) {
@@ -2814,7 +2838,7 @@ function renderRates() {
     if (proposal.comment) addTextElement(card,"div","Motif : " + proposal.comment,"rates-meta");
     const statusLabels = {pending:"En attente",accepted:"Acceptée",rejected:"Refusée"};
     addTextElement(card,"span",statusLabels[proposal.status] || proposal.status,"rates-status " + proposal.status);
-    if (proposal.status === "pending") {
+    if (proposal.status === "pending" && !currentUserIsOperations) {
       const actions = document.createElement("div");
       actions.className = "rates-actions";
       const accept = addTextElement(actions,"button","Accepter et appliquer","rates-action accept");
