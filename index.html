@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.3.3 | Property Management System</title>
+<title>PROPILOT V2.0.0 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -686,6 +686,105 @@ main {
 .push-setup button:disabled{opacity:.55}
 .notification-target{outline:2px solid var(--gold);outline-offset:3px;scroll-margin-top:18px}
 @media(max-width:420px){.push-setup{align-items:flex-start;flex-direction:column}.push-setup button{width:100%}}
+
+/* PROPILOT V2.0.0 · identité visuelle */
+:root {
+  --green:#173b32;
+  --green2:#28594b;
+  --gold:#c7a66a;
+  --cream:#f4f2ec;
+  --white:#fff;
+  --text:#26352f;
+  --muted:#7d8982;
+  --border:#e6e5dc;
+}
+body {background:linear-gradient(180deg,#f7f5ef 0,#f2f1eb 100%);color:var(--text)}
+.app-header {
+  background:linear-gradient(115deg,#112f28 0%,#1d493c 68%,#285545 100%);
+  padding:17px 20px;
+  box-shadow:0 5px 22px rgba(18,48,39,.12);
+}
+.header-brand {letter-spacing:3.5px;font-size:20px}
+.header-sub {font-size:9px;letter-spacing:1.7px}
+.logout {border-color:#ffffff66;border-radius:20px;padding:9px 14px}
+main {max-width:940px;padding:24px 18px 110px}
+.dashboard-home {animation:modulePageIn .28s ease-out}
+.dashboard-hero {
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:205px;padding:24px 23px 22px;margin:0 0 22px;
+  border-radius:22px;color:#fff;
+  background:linear-gradient(118deg,#17392f 0%,#245545 62%,#356b56 100%);
+  box-shadow:0 13px 30px rgba(25,63,49,.16);
+}
+.dashboard-hero:before {
+  content:"";position:absolute;z-index:-1;width:245px;height:245px;
+  right:-92px;top:-104px;border:1px solid rgba(220,194,139,.32);
+  border-radius:50%;box-shadow:0 0 0 23px rgba(255,255,255,.025),0 0 0 48px rgba(255,255,255,.025);
+}
+.hero-topline {font-size:9px;letter-spacing:2px;font-weight:750;color:#e2cfaa;display:flex;align-items:center;gap:8px}
+.hero-mark {font-size:16px;color:#d9bd82}
+.dashboard-hero h2 {font-size:29px;line-height:1.15;margin:23px 0 5px;color:#fff;letter-spacing:-.6px}
+.hero-message {margin:0;color:#e0e9e2;font-size:13px;letter-spacing:.1px}
+.dashboard-hero .role {background:rgba(255,255,255,.13);color:#f3e7cc;border:1px solid rgba(255,255,255,.16);margin-top:17px}
+.hero-decoration {position:absolute;right:23px;bottom:22px;width:62px;height:62px;border:1px solid rgba(222,194,139,.55);border-radius:50%;display:grid;place-items:center;opacity:.8}
+.hero-decoration span {width:27px;height:27px;border:1px solid #d7bd88;transform:rotate(45deg)}
+.hero-decoration i,.hero-decoration b {position:absolute;display:block;background:#d7bd88}
+.hero-decoration i {width:1px;height:48px}
+.hero-decoration b {width:48px;height:1px}
+.dashboard-section-heading {display:flex;align-items:end;justify-content:space-between;gap:10px;margin:5px 1px 0}
+.dashboard-kicker {font-size:9px;letter-spacing:1.8px;font-weight:800;color:#9b8050}
+.dashboard-section-heading .section-title {font-size:20px;letter-spacing:-.35px;margin:5px 0 0}
+.dashboard-count {font-size:9px;letter-spacing:1px;font-weight:800;color:#8b8e82;border:1px solid #dfded4;border-radius:20px;padding:7px 9px;white-space:nowrap}
+.dashboard-caption {font-size:12px;color:var(--muted);margin:8px 1px 15px;line-height:1.5}
+.modules {gap:12px}
+.module {
+  position:relative;min-height:132px;padding:17px 15px 15px;
+  border:1px solid #e8e6dc;border-radius:17px;
+  background:linear-gradient(150deg,#fff 0%,#fbfaf6 100%);
+  box-shadow:0 4px 13px rgba(38,53,47,.035);
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+}
+.module:active {transform:scale(.975);box-shadow:0 2px 7px rgba(38,53,47,.08)}
+.module-icon {
+  display:grid;place-items:center;width:39px;height:39px;margin:0 0 13px;
+  border-radius:13px;background:#edf1e9;color:#315b48;font-size:23px;
+}
+.module-calendar .module-icon,.module-rates .module-icon {background:#f4eee1;color:#987b47}
+.module-cleaning .module-icon {background:#eaf1ee;color:#4b7564}
+.module-interventions .module-icon {background:#f3ece7;color:#9a6d55}
+.module-finance .module-icon {background:#f4efe4;color:#9a804c}
+.module strong {font-size:14px;letter-spacing:-.1px}
+.module small {font-size:11px;line-height:1.4;margin-top:5px;max-width:90%}
+.module-arrow {position:absolute;right:14px;top:17px;color:#a8a99d;font-size:16px}
+.dashboard-signoff {display:flex;align-items:center;gap:9px;justify-content:center;margin:25px 0 3px;color:#92968b;font-size:10px;letter-spacing:.2px}
+.dashboard-signoff span {font-weight:850;letter-spacing:1.6px;color:#64776b}
+.dashboard-signoff i {width:3px;height:3px;border-radius:50%;background:#c7a66a}
+.push-setup {border-color:#e4e3d9;box-shadow:0 4px 12px rgba(38,53,47,.035)}
+.module-page {animation:modulePageIn .22s ease-out}
+.back-dashboard {border-radius:20px;padding:10px 15px;background:#fff;box-shadow:0 2px 8px rgba(38,53,47,.035)}
+.module-page > .section-title {font-size:22px;letter-spacing:-.35px;margin:14px 0}
+.panel,.cleaning-card,.booking-detail,.intervention-stat,.bank-picker {
+  border-color:#e7e5dc;box-shadow:0 3px 12px rgba(38,53,47,.035)
+}
+.primary,.status-action,.intervention-button.primary-action {background:linear-gradient(120deg,#173b32,#28594b)}
+.primary,.status-action {border-radius:11px}
+.bottom {background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-color:#e7e5dc}
+@media(min-width:650px) {
+  .dashboard-hero {padding:29px 31px;min-height:225px}
+  .dashboard-hero h2 {font-size:34px}
+  .modules {gap:15px}
+  .module {min-height:145px;padding:20px}
+}
+@media(max-width:420px) {
+  .dashboard-hero {min-height:190px;padding:21px 19px}
+  .dashboard-hero h2 {font-size:26px;margin-top:20px}
+  .hero-decoration {right:17px;bottom:18px;transform:scale(.82)}
+  .dashboard-section-heading .section-title {font-size:18px}
+  .module {min-height:125px;padding:15px 12px}
+  .module strong {font-size:13px}
+  .module small {font-size:10px}
+}
+
 </style>
 </head>
 
@@ -735,17 +834,19 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.0</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
 
   <main>
-    <section id="dashboardHome">
-      <section class="welcome">
-        <small>VOTRE ESPACE DE GESTION</small>
+    <section id="dashboardHome" class="dashboard-home">
+      <section class="dashboard-hero">
+        <div class="hero-topline"><span class="hero-mark">✦</span> VOTRE ESPACE DE GESTION</div>
         <h2 id="welcomeName">Bienvenue</h2>
+        <p class="hero-message">Votre activité, organisée avec clarté.</p>
         <span class="role" id="userRole">Membre</span>
+        <div class="hero-decoration" aria-hidden="true"><span></span><i></i><b></b></div>
       </section>
 
       <section class="push-setup hidden" id="pushSetup">
@@ -756,40 +857,42 @@ main {
         <button type="button" id="enablePushButton">Activer les notifications</button>
       </section>
 
-      <h3 class="section-title">Votre tableau de bord</h3>
+      <div class="dashboard-section-heading">
+        <div>
+          <span class="dashboard-kicker">VOTRE QUOTIDIEN</span>
+          <h3 class="section-title">Tout votre espace, au même endroit</h3>
+        </div>
+        <span class="dashboard-count">06 ESPACES</span>
+      </div>
+      <p class="dashboard-caption">Choisissez une rubrique pour accéder à vos outils de gestion.</p>
 
       <section class="modules">
-        <button class="module" data-module="properties">
-          <div class="module-icon">⌂</div>
-          <strong>Mes logements</strong>
-          <small>Consulter les propriétés</small>
+        <button class="module module-properties" data-module="properties">
+          <span class="module-icon">⌂</span><span class="module-arrow">↗</span>
+          <strong>Mes logements</strong><small>Vos appartements et propriétaires</small>
         </button>
-        <button class="module" data-module="calendar">
-          <div class="module-icon">▦</div>
-          <strong>Calendrier</strong>
-          <small>Arrivées et interventions</small>
+        <button class="module module-calendar" data-module="calendar">
+          <span class="module-icon">▦</span><span class="module-arrow">↗</span>
+          <strong>Calendrier</strong><small>Arrivées et planning des équipes</small>
         </button>
-        <button class="module" data-module="cleaning">
-          <div class="module-icon">✧</div>
-          <strong>Ménages</strong>
-          <small>Suivi des prestations</small>
+        <button class="module module-cleaning" data-module="cleaning">
+          <span class="module-icon">✧</span><span class="module-arrow">↗</span>
+          <strong>Ménages</strong><small>Préparation et suivi des séjours</small>
         </button>
-        <button class="module" data-module="interventions">
-          <div class="module-icon">⚒</div>
-          <strong>Interventions</strong>
-          <small>Travaux et maintenance</small>
+        <button class="module module-interventions" data-module="interventions">
+          <span class="module-icon">⚒</span><span class="module-arrow">↗</span>
+          <strong>Interventions</strong><small>Travaux et maintenance</small>
         </button>
-        <button class="module" data-module="rates">
-          <div class="module-icon">€</div>
-          <strong>Tarifs</strong>
-          <small>Prestations et propositions</small>
+        <button class="module module-rates" data-module="rates">
+          <span class="module-icon">€</span><span class="module-arrow">↗</span>
+          <strong>Tarifs</strong><small>Prestations et propositions</small>
         </button>
-        <button class="module" data-module="finance">
-          <div class="module-icon">◈</div>
-          <strong>Finances</strong>
-          <small>Suivi des règlements</small>
+        <button class="module module-finance" data-module="finance">
+          <span class="module-icon">◈</span><span class="module-arrow">↗</span>
+          <strong>Finances</strong><small>Revenus et règlements</small>
         </button>
       </section>
+      <div class="dashboard-signoff"><span>PROPILOT</span><i></i> Une gestion plus simple, chaque jour.</div>
     </section>
 
     <section id="modulePage" class="module-page hidden">
