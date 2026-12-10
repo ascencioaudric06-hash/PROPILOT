@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.7 | Property Management System</title>
+<title>PROPILOT V1.8 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -412,6 +412,9 @@ main {
 .intervention-details {border-top:1px solid var(--border);margin-top:12px;padding-top:10px}
 .intervention-details summary {color:var(--green2);font-size:12px;font-weight:700}
 .intervention-details h5 {color:var(--green);margin:14px 0 5px}
+.price-box {background:#f7f8f4;border:1px solid var(--border);border-radius:10px;padding:12px;margin:12px 0}
+.price-box strong {color:var(--green);font-size:17px}
+.price-status {font-size:12px;color:var(--muted);margin-top:5px;line-height:1.5}
 .intervention-add-task {display:flex;gap:7px;margin:10px 0}
 .intervention-add-task input {min-width:0;flex:1;padding:10px;border:1px solid var(--border);border-radius:8px}
 .status-cancelled {background:#f8e7e1;color:#9b4e39}
@@ -650,7 +653,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.8</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -1941,7 +1944,7 @@ async function loadInterventions() {
   const [propertyResult,jobResult,profileResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
     db.from("interventions")
-      .select("id,property_id,title,category,description,priority,status,scheduled_at,assigned_to,completed_at,cost,notes,created_by,requested_at,started_at,started_by,created_at")
+      .select("id,property_id,title,category,description,priority,status,scheduled_at,assigned_to,completed_at,cost,cost_status,cost_updated_by,cost_agreed_at,notes,created_by,requested_at,started_at,started_by,created_at")
       .order("scheduled_at",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:false}),
     db.from("profiles").select("id,full_name").order("full_name")
@@ -2033,6 +2036,14 @@ function renderInterventions() {
   scheduled.value = interventionLocalDate();
   interventionField(form,"Date et heure prévues",scheduled);
 
+  const cost = document.createElement("input");
+  cost.type = "number";
+  cost.min = "0.01";
+  cost.step = "0.01";
+  cost.required = true;
+  cost.placeholder = "Ex. 150";
+  interventionField(form,"Prix proposé par le propriétaire (€)",cost);
+
   const description = document.createElement("textarea");
   description.rows = 3;
   description.placeholder = "Décrire le problème ou le travail à réaliser...";
@@ -2064,6 +2075,7 @@ function renderInterventions() {
       priority:priority.value,
       status:"pending",
       scheduled_at:new Date(scheduled.value).toISOString(),
+      cost:Number(cost.value),
       created_by:currentUser.id,
       requested_at:new Date().toISOString()
     }).select("id").single();
@@ -2149,6 +2161,59 @@ function renderInterventions() {
 
     if (job.description) addTextElement(card,"p",job.description,"intervention-description");
 
+    const priceBox = document.createElement("div");
+    priceBox.className = "price-box";
+    addTextElement(priceBox,"div","Prix proposé / convenu");
+    addTextElement(priceBox,"strong",rateMoney(job.cost));
+    const priceStatusLabels = {
+      awaiting_intervenant:"En attente de la réponse de l’intervenant",
+      awaiting_owner:"Contre-proposition à valider par le propriétaire",
+      agreed:"Prix accepté par les deux parties"
+    };
+    addTextElement(priceBox,"div",priceStatusLabels[job.cost_status] || "Prix à définir","price-status");
+
+    if (job.cost_status === "awaiting_intervenant" && currentUser.id === job.assigned_to) {
+      const priceInput = document.createElement("input");
+      priceInput.type = "number";
+      priceInput.min = "0.01";
+      priceInput.step = "0.01";
+      priceInput.placeholder = "Votre contre-proposition (€)";
+      interventionField(priceBox,"Modifier le montant si nécessaire",priceInput);
+      interventionButton(priceBox,"Accepter le prix","primary-action",() =>
+        updateInterventionPrice(job,null,"agreed"));
+      interventionButton(priceBox,"Envoyer ma contre-proposition","secondary-action",() => {
+        const amount = Number(priceInput.value);
+        if (!amount || amount <= 0) {
+          alert("Saisissez un montant supérieur à zéro.");
+          return;
+        }
+        updateInterventionPrice(job,amount,"awaiting_owner");
+      });
+    } else if (job.cost_status === "awaiting_owner" && currentUser.id === job.created_by) {
+      const priceInput = document.createElement("input");
+      priceInput.type = "number";
+      priceInput.min = "0.01";
+      priceInput.step = "0.01";
+      priceInput.placeholder = "Nouvelle proposition (€)";
+      interventionField(priceBox,"Accepter ou proposer un autre montant",priceInput);
+      interventionButton(priceBox,"Accepter la contre-proposition","primary-action",() =>
+        updateInterventionPrice(job,null,"agreed"));
+      interventionButton(priceBox,"Proposer un autre montant","secondary-action",() => {
+        const amount = Number(priceInput.value);
+        if (!amount || amount <= 0) {
+          alert("Saisissez un montant supérieur à zéro.");
+          return;
+        }
+        updateInterventionPrice(job,amount,"awaiting_intervenant");
+      });
+    } else if (job.cost_status === "awaiting_intervenant" && !job.assigned_to) {
+      addTextElement(priceBox,"div","Attribuez d’abord un intervenant pour qu’il puisse répondre au prix.","price-status");
+    }
+    if (job.cost_status === "agreed" && job.cost_agreed_at) {
+      addTextElement(priceBox,"div","Accord enregistré le " + new Date(job.cost_agreed_at).toLocaleString("fr-FR"),"price-status");
+    }
+    card.appendChild(priceBox);
+
     const actions = document.createElement("div");
     actions.className = "intervention-actions";
     if (job.status === "pending") {
@@ -2156,10 +2221,12 @@ function renderInterventions() {
         status:"scheduled"
       }));
     }
-    if (job.status === "scheduled") {
+    if (job.status === "scheduled" && job.cost_status === "agreed") {
       interventionButton(actions,"Démarrer l'intervention","primary-action",() => updateIntervention(job,{
         status:"in_progress",started_at:new Date().toISOString(),started_by:currentUser.id
       }));
+    } else if (job.status === "scheduled") {
+      addTextElement(actions,"p","Le démarrage sera disponible dès que le propriétaire et l’intervenant auront accepté le même prix.","price-status");
     }
     if (job.status === "in_progress") {
       const tasks = interventionTasks[job.id] || [];
@@ -2291,6 +2358,17 @@ function renderInterventions() {
     card.appendChild(details);
     panel.appendChild(card);
   });
+}
+
+async function updateInterventionPrice(job,amount,nextStatus) {
+  const patch = {cost_status:nextStatus};
+  if (amount !== null) patch.cost = amount;
+  const {error} = await db.from("interventions").update(patch).eq("id",job.id);
+  if (error) {
+    alert("Impossible d’enregistrer la réponse sur le prix : " + error.message);
+    return;
+  }
+  await loadInterventions();
 }
 
 async function updateIntervention(job,patch) {
@@ -2595,7 +2673,68 @@ function renderRates() {
   });
 }
 
+async function loadFinance() {
+  $("contentTitle").textContent = "Finances";
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+  addTextElement(panel,"p","Chargement des opérations financières...","empty");
+
+  const [entryResult,propertyResult] = await Promise.all([
+    db.from("service_entries")
+      .select("id,property_id,title,description,total_amount,performed_at,payment_status,payment_month,intervention_id")
+      .order("performed_at",{ascending:false}),
+    db.from("properties").select("id,name").order("name")
+  ]);
+
+  panel.replaceChildren();
+  if (entryResult.error || propertyResult.error) {
+    interventionMessage(panel,"Impossible de charger les finances : " +
+      (entryResult.error?.message || propertyResult.error?.message),true);
+    return;
+  }
+
+  const entries = entryResult.data || [];
+  const properties = propertyResult.data || [];
+  const unpaid = entries.filter(entry => entry.payment_status === "unpaid");
+  const totalDue = unpaid.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+  const summary = document.createElement("div");
+  summary.className = "intervention-stats";
+  [[String(unpaid.length),"À régler"],[rateMoney(totalDue),"Total à régler"],[String(entries.length),"Opérations"]]
+    .forEach(([value,label]) => {
+      const item = document.createElement("div");
+      item.className = "intervention-stat";
+      addTextElement(item,"strong",value);
+      addTextElement(item,"small",label);
+      summary.appendChild(item);
+    });
+  panel.appendChild(summary);
+
+  addTextElement(panel,"h3","Historique financier","section-title");
+  if (!entries.length) {
+    addTextElement(panel,"p","Aucune opération financière pour le moment. Les interventions apparaîtront automatiquement ici une fois terminées.","empty");
+    return;
+  }
+
+  entries.forEach(entry => {
+    const card = document.createElement("section");
+    card.className = "cleaning-card";
+    addTextElement(card,"h4",entry.title || "Prestation");
+    const property = properties.find(item => item.id === entry.property_id);
+    addTextElement(card,"div",property?.name || "Logement","cleaning-meta");
+    addTextElement(card,"div",new Date(entry.performed_at).toLocaleDateString("fr-FR"),"cleaning-meta");
+    if (entry.description) addTextElement(card,"p",entry.description,"intervention-description");
+    addTextElement(card,"strong",rateMoney(entry.total_amount));
+    addTextElement(card,"span",entry.payment_status === "paid" ? "Réglé" : "À régler",
+      "cleaning-status " + (entry.payment_status === "paid" ? "status-completed" : "status-progress"));
+    panel.appendChild(card);
+  });
+}
+
 function showModule(module) {
+  if (module === "finance") {
+    loadFinance();
+    return;
+  }
   if (module === "cleaning") {
     loadCleaning();
     return;
