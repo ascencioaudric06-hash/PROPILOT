@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.1.9 | Property Management System</title>
+<title>PROPILOT V1.1.10 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -291,6 +291,9 @@ main {
   font-size:10px;
   margin-top:3px;
 }
+.cleaning-status-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0 15px}
+.cleaning-status-tab{border:1px solid var(--border);border-radius:9px;padding:10px 5px;background:#fff;color:var(--green);font-size:12px;font-weight:700}
+.cleaning-status-tab.active{background:var(--green);border-color:var(--green);color:#fff}
 .cleaning-status {
   display:inline-block;
   border-radius:14px;
@@ -697,7 +700,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.9</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.10</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -1926,7 +1929,31 @@ function renderCleaning() {
     return;
   }
 
-  cleaningJobs.forEach(job => {
+  const cleaningStatusTabs = document.createElement("div");
+  cleaningStatusTabs.className = "cleaning-status-tabs";
+  const cleaningList = document.createElement("div");
+  const statusOptions = [
+    {value:"pending",label:"À faire"},
+    {value:"in_progress",label:"En cours"},
+    {value:"completed",label:"Terminés"}
+  ];
+  let selectedCleaningStatus = "pending";
+  const renderCleaningList = () => {
+    cleaningList.replaceChildren();
+    const filteredJobs = cleaningJobs.filter(job => job.status === selectedCleaningStatus);
+    statusOptions.forEach(option => {
+      const button = cleaningStatusTabs.querySelector('[data-cleaning-status="' + option.value + '"]');
+      if (button) {
+        button.classList.toggle("active",option.value === selectedCleaningStatus);
+        button.setAttribute("aria-pressed",String(option.value === selectedCleaningStatus));
+      }
+    });
+    if (!filteredJobs.length) {
+      const emptyLabels = {pending:"Aucun ménage à faire.",in_progress:"Aucun ménage en cours.",completed:"Aucun ménage terminé."};
+      addTextElement(cleaningList,"p",emptyLabels[selectedCleaningStatus],"empty");
+      return;
+    }
+    filteredJobs.forEach(job => {
     const card = document.createElement("section");
     card.className = "cleaning-card";
     card.id = "notification-" + job.id;
@@ -2017,7 +2044,20 @@ function renderCleaning() {
     renderAttachmentSection(checkout,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_checkout",title:"Photos du check-out",canUpload:true});
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:true});
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:true});
+    });
+  };
+  statusOptions.forEach(option => {
+    const button = addTextElement(cleaningStatusTabs,"button",option.label,"cleaning-status-tab");
+    button.type = "button";
+    button.dataset.cleaningStatus = option.value;
+    button.addEventListener("click",() => {
+      selectedCleaningStatus = option.value;
+      renderCleaningList();
+    });
   });
+  panel.appendChild(cleaningStatusTabs);
+  panel.appendChild(cleaningList);
+  renderCleaningList();
 }
 
 
