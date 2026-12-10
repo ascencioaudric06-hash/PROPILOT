@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.3.1 | Property Management System</title>
+<title>PROPILOT V1.3.2 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -716,7 +716,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3.1</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3.2</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -2634,24 +2634,37 @@ function renderInterventions() {
       return;
     }
     visibleJobs.forEach(job => {
-    const card = document.createElement("section");
+    const isCompleted = job.status === "completed";
+    const card = document.createElement(isCompleted ? "details" : "section");
     card.className = "cleaning-card intervention-card";
     card.id = "notification-" + job.id;
-    addTextElement(card,"h4",job.title);
     const property = interventionProperties.find(x => x.id === job.property_id);
-    addTextElement(card,"div",
-      (property?.name || "Logement") + " · " +
-      (job.scheduled_at ? new Date(job.scheduled_at).toLocaleString("fr-FR") : "Date à définir"),
-      "cleaning-meta");
+    const scheduledLabel = job.scheduled_at ? new Date(job.scheduled_at).toLocaleString("fr-FR") : "Date à définir";
+    if (isCompleted) {
+      const summary = document.createElement("summary");
+      summary.className = "cleaning-summary";
+      const summaryMain = document.createElement("div");
+      summaryMain.className = "cleaning-summary-main";
+      addTextElement(summaryMain,"div",job.title || "Intervention","cleaning-summary-title");
+      addTextElement(summaryMain,"div",(property?.name || "Logement") + " · " + scheduledLabel,"cleaning-summary-meta");
+      summary.appendChild(summaryMain);
+      addTextElement(summary,"span","Terminée","cleaning-status status-completed");
+      card.appendChild(summary);
+    } else {
+      addTextElement(card,"h4",job.title || "Intervention");
+      addTextElement(card,"div",(property?.name || "Logement") + " · " + scheduledLabel,"cleaning-meta");
+    }
 
     const meta = addTextElement(card,"div",
       (job.category || "Autre") + " · Priorité " +
       (interventionPriorityLabels[job.priority] || "Normale"),
       "cleaning-meta");
-    const status = addTextElement(card,"span",
-      interventionStatusLabels[job.status] || job.status,
-      "cleaning-status " + interventionStatusClass(job.status));
-    status.setAttribute("aria-label","Statut");
+    if (!isCompleted) {
+      const status = addTextElement(card,"span",
+        interventionStatusLabels[job.status] || job.status,
+        "cleaning-status " + interventionStatusClass(job.status));
+      status.setAttribute("aria-label","Statut");
+    }
 
     const assignee = interventionProfiles.find(x => x.id === job.assigned_to);
     if (assignee?.full_name) addTextElement(card,"div","Assignée à : " + assignee.full_name,"cleaning-meta");
@@ -2745,10 +2758,8 @@ function renderInterventions() {
     card.appendChild(actions);
     }
 
-    const details = document.createElement("details");
+    const details = document.createElement("section");
     details.className = "intervention-details";
-    const summary = addTextElement(details,"summary","Détails, date et checklist");
-    summary.style.cursor = "pointer";
 
     if (job.status !== "completed" && !currentUserIsOperations) {
       const dateEditor = document.createElement("input");
@@ -2778,7 +2789,16 @@ function renderInterventions() {
         addTextElement(details,"p","Aucune tâche enregistrée pour cette intervention.","empty");
       } else {
         const done = tasks.filter(x => x.is_completed).length;
-        addTextElement(details,"p",done + " / " + tasks.length + " tâches terminées","cleaning-meta");
+        const percent = Math.round(done / tasks.length * 100);
+        addTextElement(details,"div","Progression de la checklist : " + percent + "% · " +
+          done + "/" + tasks.length + " tâches","cleaning-meta");
+        const track = document.createElement("div");
+        track.className = "progress-track";
+        const fill = document.createElement("div");
+        fill.className = "progress-fill";
+        fill.style.width = percent + "%";
+        track.appendChild(fill);
+        details.appendChild(track);
         tasks.forEach(task => {
           const row = document.createElement("label");
           row.className = "task-row";
