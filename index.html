@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.3 | Property Management System</title>
+<title>PROPILOT V1.3.1 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -716,7 +716,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.3.1</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -2381,7 +2381,7 @@ let interventionProperties = [];
 let interventionProfiles = [];
 let interventionJobs = [];
 let interventionTasks = {};
-let interventionFilter = "all";
+let selectedInterventionStatus = "pending";
 
 const interventionCategories = [
   "Plomberie","Électricité","Chauffage / Climatisation","Serrurerie",
@@ -2497,22 +2497,6 @@ function renderInterventions() {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  const stats = document.createElement("div");
-  stats.className = "intervention-stats";
-  [
-    ["À traiter",interventionJobs.filter(x => x.status === "pending").length],
-    ["Planifiées",interventionJobs.filter(x => x.status === "scheduled").length],
-    ["En cours",interventionJobs.filter(x => x.status === "in_progress").length],
-    ["Terminées",interventionJobs.filter(x => x.status === "completed").length]
-  ].forEach(([label,count]) => {
-    const item = document.createElement("div");
-    item.className = "intervention-stat";
-    addTextElement(item,"strong",String(count));
-    addTextElement(item,"small",label);
-    stats.appendChild(item);
-  });
-  panel.appendChild(stats);
-
   if (!currentUserIsOperations) {
   const form = document.createElement("form");
   form.className = "panel cleaning-form intervention-form";
@@ -2619,36 +2603,37 @@ function renderInterventions() {
   panel.appendChild(form);
   }
 
-  const heading = document.createElement("div");
-  heading.className = "intervention-list-heading";
-  addTextElement(heading,"h3","Suivi des interventions");
-  const filter = interventionSelect([
-    {label:"Toutes",value:"all"},
-    {label:"À traiter",value:"pending"},
-    {label:"Planifiées",value:"scheduled"},
-    {label:"En cours",value:"in_progress"},
-    {label:"Terminées",value:"completed"},
-    {label:"Annulées",value:"cancelled"}
-  ],interventionFilter);
-  filter.addEventListener("change",() => {
-    interventionFilter = filter.value;
-    renderInterventions();
-  });
-  heading.appendChild(filter);
-  panel.appendChild(heading);
-
-  const visibleJobs = interventionJobs.filter(job =>
-    interventionFilter === "all" || job.status === interventionFilter);
-  if (!visibleJobs.length) {
-    addTextElement(panel,"p",
-      interventionJobs.length
-        ? "Aucune intervention dans cette catégorie."
-        : "Aucune intervention pour le moment. Créez la première ci-dessus.",
-      "empty");
-    return;
-  }
-
-  visibleJobs.forEach(job => {
+  addTextElement(panel,"h3","Suivi des interventions","section-title");
+  const statusTabs = document.createElement("div");
+  statusTabs.className = "cleaning-status-tabs";
+  const interventionList = document.createElement("div");
+  const statusOptions = [
+    {value:"pending",label:"À faire"},
+    {value:"in_progress",label:"En cours"},
+    {value:"completed",label:"Terminé"}
+  ];
+  const renderInterventionList = () => {
+    interventionList.replaceChildren();
+    statusOptions.forEach(option => {
+      const button = statusTabs.querySelector('[data-intervention-status="' + option.value + '"]');
+      if (button) {
+        button.classList.toggle("active",option.value === selectedInterventionStatus);
+        button.setAttribute("aria-pressed",String(option.value === selectedInterventionStatus));
+      }
+    });
+    const visibleJobs = interventionJobs.filter(job =>
+      selectedInterventionStatus === "pending"
+        ? job.status === "pending" || job.status === "scheduled"
+        : job.status === selectedInterventionStatus);
+    const cancelledJobs = selectedInterventionStatus === "pending"
+      ? interventionJobs.filter(job => job.status === "cancelled")
+      : [];
+    if (!visibleJobs.length && !cancelledJobs.length) {
+      const emptyLabels = {pending:"Aucune intervention à faire.",in_progress:"Aucune intervention en cours.",completed:"Aucune intervention terminée."};
+      addTextElement(interventionList,"p",emptyLabels[selectedInterventionStatus],"empty");
+      return;
+    }
+    visibleJobs.forEach(job => {
     const card = document.createElement("section");
     card.className = "cleaning-card intervention-card";
     card.id = "notification-" + job.id;
@@ -2871,8 +2856,40 @@ function renderInterventions() {
     }
     card.appendChild(details);
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"intervention_id",parentId:job.id,category:"intervention",title:"Photos et pièces visuelles",canUpload:!currentUserIsOperations && job.status !== "completed"});
-    panel.appendChild(card);
+    interventionList.appendChild(card);
+    });
+    if (cancelledJobs.length) {
+      const cancelledSection = document.createElement("details");
+      cancelledSection.className = "intervention-details";
+      addTextElement(cancelledSection,"summary","Interventions annulées (" + cancelledJobs.length + ")");
+      cancelledJobs.forEach(job => {
+        const cancelledCard = document.createElement("section");
+        cancelledCard.className = "cleaning-card intervention-card";
+        const property = interventionProperties.find(x => x.id === job.property_id);
+        addTextElement(cancelledCard,"h4",job.title || "Intervention");
+        addTextElement(cancelledCard,"div",
+          (property?.name || "Logement") + " · " +
+          (job.scheduled_at ? new Date(job.scheduled_at).toLocaleString("fr-FR") : "Date à définir"),
+          "cleaning-meta");
+        addTextElement(cancelledCard,"span","Annulée","cleaning-status status-cancelled");
+        if (job.description) addTextElement(cancelledCard,"p",job.description,"intervention-description");
+        cancelledSection.appendChild(cancelledCard);
+      });
+      interventionList.appendChild(cancelledSection);
+    }
+  };
+  statusOptions.forEach(option => {
+    const button = addTextElement(statusTabs,"button",option.label,"cleaning-status-tab");
+    button.type = "button";
+    button.dataset.interventionStatus = option.value;
+    button.addEventListener("click",() => {
+      selectedInterventionStatus = option.value;
+      renderInterventionList();
+    });
   });
+  panel.appendChild(statusTabs);
+  panel.appendChild(interventionList);
+  renderInterventionList();
 }
 
 async function updateInterventionPrice(job,amount,nextStatus) {
