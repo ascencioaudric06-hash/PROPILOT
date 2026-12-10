@@ -2216,13 +2216,6 @@ function renderCleaning() {
 
   addTextElement(panel,"h3","Missions de ménage","section-title");
 
-  if (!cleaningJobs.length) {
-    addTextElement(panel,"p",
-      "Aucune mission pour le moment. Créez votre première mission ci-dessus.",
-      "empty");
-    return;
-  }
-
   const cleaningStatusTabs = document.createElement("div");
   cleaningStatusTabs.className = "cleaning-status-tabs";
   const cleaningList = document.createElement("div");
