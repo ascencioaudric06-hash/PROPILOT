@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123c32">
-<title>PROPILOT V1.1.2 | Property Management System</title>
+<title>PROPILOT V1.1.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -624,6 +624,16 @@ main {
   .month-label {font-size:15px}
   .calendar-toolbar button {padding:8px 10px}
 }
+
+.media-section{border-top:1px solid var(--border);margin-top:13px;padding-top:12px}
+.media-section h5{margin:0 0 5px;color:var(--green);font-size:13px}
+.media-section p{margin:4px 0 9px;color:var(--muted);font-size:11px;line-height:1.45}
+.media-upload{display:block;width:100%;margin:8px 0;padding:10px;border:1px dashed #b9c5bb;border-radius:9px;background:#fafbf9;color:var(--green);font-size:12px}
+.media-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.media-gallery img{width:100%;height:130px;object-fit:cover;border-radius:9px;border:1px solid var(--border)}
+.media-date{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.media-notes{width:100%;min-height:74px;padding:10px;border:1px solid var(--border);border-radius:9px;font:inherit;font-size:12px;resize:vertical}
+.media-save{margin-top:7px;border:0;border-radius:8px;padding:9px 12px;background:var(--green);color:white;font-size:12px;font-weight:650}
 </style>
 </head>
 
@@ -673,7 +683,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.3</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -999,6 +1009,9 @@ function appendCalendarEventDetails(item,event) {
     addTextElement(item,"small","Départ : " + formatDate(event.departure_date) + (event.departure_time ? " à " + event.departure_time.slice(0,5) : ""));
     if (event.source) addTextElement(item,"small","Plateforme : " + event.source);
     if (event.note) addTextElement(item,"small","Demandes particulières : " + event.note);
+    if (event.kind === "arrival" && event.booking_id) {
+      renderCheckinReport(item,event);
+    }
     return;
   }
   addTextElement(item,"strong",eventLabel(event));
@@ -1071,7 +1084,7 @@ async function loadCalendarEvents() {
       .order("name"),
 
     db.from("bookings")
-      .select("id,property_id,guest_label,arrival_date,arrival_time,departure_date,departure_time,source,status,note")
+      .select("id,property_id,guest_label,arrival_date,arrival_time,departure_date,departure_time,source,status,note,checkin_notes")
       .lte("arrival_date",end)
       .gte("departure_date",start),
 
@@ -1100,6 +1113,8 @@ async function loadCalendarEvents() {
           booking.arrival_date <= end) {
         addCalendarEvent({
   type:"booking",
+  booking_id:booking.id,
+  checkin_notes:booking.checkin_notes,
   kind:"arrival",
   date:booking.arrival_date,
   time:booking.arrival_time,
@@ -1120,6 +1135,8 @@ async function loadCalendarEvents() {
           booking.departure_date <= end) {
         addCalendarEvent({
   type:"booking",
+  booking_id:booking.id,
+  checkin_notes:booking.checkin_notes,
   kind:"departure",
   date:booking.departure_date,
   time:booking.departure_time,
@@ -1571,7 +1588,7 @@ async function loadCleaning() {
   const [propertyResult,jobResult,profileResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
     db.from("cleaning_jobs")
-      .select("id,property_id,title,cleaning_scope,scheduled_at,assigned_to,status,completed_at")
+      .select("id,property_id,title,cleaning_scope,scheduled_at,assigned_to,status,completed_at,checkout_notes")
       .order("scheduled_at",{ascending:false}),
     db.from("profiles")
       .select("full_name")
@@ -1787,9 +1804,98 @@ function renderCleaning() {
     panel.appendChild(card);
 
     loadCleaningTasks(job,taskArea);
+
+    const checkout = document.createElement("section");
+    checkout.className = "media-section";
+    addTextElement(checkout,"h5","Contrôle check-out · état du logement au départ");
+    addTextElement(checkout,"p","Photos des dégradations, du logement très sale ou des éléments manquants. Aucun ajout à la checklist.");
+    const checkoutNotes = document.createElement("textarea");
+    checkoutNotes.className = "media-notes";
+    checkoutNotes.placeholder = "Observations facultatives...";
+    checkoutNotes.value = job.checkout_notes || "";
+    checkout.appendChild(checkoutNotes);
+    const saveCheckoutNotes = addTextElement(checkout,"button","Enregistrer les observations","media-save");
+    saveCheckoutNotes.type = "button";
+    saveCheckoutNotes.addEventListener("click",async () => {
+      saveCheckoutNotes.disabled = true;
+      const {error} = await db.from("cleaning_jobs").update({checkout_notes:checkoutNotes.value.trim() || null}).eq("id",job.id);
+      if (error) alert("Impossible d'enregistrer les observations : " + error.message);
+      else saveCheckoutNotes.textContent = "Observations enregistrées";
+      saveCheckoutNotes.disabled = false;
+    });
+    card.appendChild(checkout);
+    renderAttachmentSection(checkout,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_checkout",title:"Ajouter des photos du check-out",canUpload:true});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:true});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:true});
   });
 }
 
+
+async function renderAttachmentSection(parent,options) {
+  const section=document.createElement("section");
+  section.className="media-section";
+  addTextElement(section,"h5",options.title);
+  const input=document.createElement("input");
+  input.type="file";input.accept="image/*";input.multiple=true;input.className="media-upload";
+  input.disabled=!options.canUpload;input.setAttribute("aria-label",options.title);
+  const gallery=document.createElement("div");gallery.className="media-gallery";
+  const status=addTextElement(section,"p","Chargement des photos...","cleaning-meta");
+  if(options.canUpload)section.appendChild(input);
+  section.appendChild(gallery);parent.appendChild(section);
+  const loadPhotos=async()=>{
+    const {data,error}=await db.from("property_attachments").select("id,storage_path,created_at")
+      .eq(options.parentField,options.parentId).eq("category",options.category).order("created_at",{ascending:true});
+    gallery.replaceChildren();
+    if(error){status.textContent="Photos indisponibles : "+error.message;return;}
+    if(!data||!data.length){status.textContent="Aucune photo ajoutée pour le moment.";return;}
+    status.textContent=data.length+" photo(s) enregistrée(s).";
+    for(const attachment of data){
+      const {data:signed,error:signedError}=await db.storage.from("propilot-private").createSignedUrl(attachment.storage_path,3600);
+      if(signedError||!signed?.signedUrl)continue;
+      const figure=document.createElement("figure");figure.style.margin="0";
+      const image=document.createElement("img");image.src=signed.signedUrl;image.alt=options.title;image.loading="lazy";
+      figure.appendChild(image);
+      addTextElement(figure,"small",new Date(attachment.created_at).toLocaleString("fr-FR"),"media-date");
+      gallery.appendChild(figure);
+    }
+  };
+  if(options.canUpload){
+    input.addEventListener("change",async()=>{
+      const files=Array.from(input.files||[]);if(!files.length)return;
+      input.disabled=true;status.textContent="Envoi des photos...";
+      for(const file of files){
+        if(!file.type.startsWith("image/")){status.textContent="Un fichier sélectionné n'est pas une image.";continue;}
+        if(file.size>15*1024*1024){status.textContent="Une photo dépasse la limite de 15 Mo.";continue;}
+        const extension=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+        const randomId=window.crypto?.randomUUID?window.crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+        const path=options.propertyId+"/"+options.parentField.replace("_id","")+"/"+options.parentId+"/"+options.category+"/"+randomId+"."+extension;
+        const {error:uploadError}=await db.storage.from("propilot-private").upload(path,file,{contentType:file.type||"image/jpeg",upsert:false});
+        if(uploadError){status.textContent="Envoi impossible : "+uploadError.message;continue;}
+        const attachment={property_id:options.propertyId,[options.parentField]:options.parentId,category:options.category,storage_path:path,uploaded_by:currentUser.id};
+        const {error:recordError}=await db.from("property_attachments").insert(attachment);
+        if(recordError){await db.storage.from("propilot-private").remove([path]);status.textContent="Photo envoyée mais rattachement impossible : "+recordError.message;}
+      }
+      input.value="";input.disabled=!options.canUpload;await loadPhotos();
+    });
+  }
+  await loadPhotos();
+}
+function renderCheckinReport(parent,event){
+  const section=document.createElement("section");section.className="media-section";
+  addTextElement(section,"h5","Contrôle check-in");
+  addTextElement(section,"p","Photos et observations des anomalies constatées avant l'arrivée des voyageurs : propreté, mobilier, équipements ou dégradations.");
+  const notes=document.createElement("textarea");notes.className="media-notes";notes.placeholder="Observations du contrôle check-in...";notes.value=event.checkin_notes||"";
+  section.appendChild(notes);
+  const save=addTextElement(section,"button","Enregistrer les observations","media-save");save.type="button";
+  save.addEventListener("click",async()=>{
+    save.disabled=true;
+    const {error}=await db.from("bookings").update({checkin_notes:notes.value.trim()||null}).eq("id",event.booking_id);
+    if(error)alert("Impossible d'enregistrer les observations : "+error.message);else save.textContent="Observations enregistrées";
+    save.disabled=false;
+  });
+  parent.appendChild(section);
+  renderAttachmentSection(section,{propertyId:event.property_id,parentField:"booking_id",parentId:event.booking_id,category:"checkin",title:"Ajouter des photos du check-in",canUpload:true});
+}
 async function loadCleaningTasks(job,taskArea) {
   const {data:tasks,error} = await db
     .from("cleaning_tasks")
@@ -2376,6 +2482,7 @@ function renderInterventions() {
         "cleaning-meta");
     }
     card.appendChild(details);
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"intervention_id",parentId:job.id,category:"intervention",title:"Photos et pièces visuelles",canUpload:job.status !== "completed"});
     panel.appendChild(card);
   });
 }
