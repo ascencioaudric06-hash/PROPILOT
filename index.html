@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>PROPILOT V1.1.8 | Property Management System</title>
+<title>PROPILOT V1.1.9 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -697,7 +697,7 @@ main {
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.8</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V1.1.9</div>
     </div>
     <button class="logout" id="logoutButton">Déconnexion</button>
   </header>
@@ -2015,8 +2015,8 @@ function renderCleaning() {
     });
     card.appendChild(checkout);
     renderAttachmentSection(checkout,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_checkout",title:"Photos du check-out",canUpload:true});
-    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:!currentUserIsOperations});
-    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:!currentUserIsOperations});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:true});
+    renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:true});
   });
 }
 
