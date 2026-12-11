@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "PROPILOT",
-  "short_name": "PROPILOT",
+  "name": "ProPilot",
+  "short_name": "ProPilot",
   "description": "Gestion des logements, ménages et interventions",
   "lang": "fr-FR",
   "start_url": "./",
