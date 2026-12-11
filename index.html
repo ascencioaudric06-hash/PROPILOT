@@ -848,6 +848,33 @@ button { touch-action:manipulation; }
   }
 }
 
+
+/* Assistant vocal local sans IA */
+.voice-assistant-launch{display:flex;justify-content:center;margin:22px 0 8px}
+.voice-assistant-button{width:154px;min-height:154px;border:1px solid #d9c79f;border-radius:50%;background:radial-gradient(circle at 35% 25%,#fff 0,#f8f5eb 48%,#eee6d4 100%);box-shadow:0 10px 26px rgba(23,59,50,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--green);text-align:center}
+.voice-assistant-button:active{transform:scale(.97)}
+.voice-assistant-mic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:white;font-size:23px}
+.voice-assistant-button strong{font-size:13px}.voice-assistant-button small{font-size:10px;color:var(--muted);max-width:115px;line-height:1.3}
+.voice-modal{position:fixed;inset:0;z-index:1000;background:rgba(13,31,26,.58);display:flex;align-items:center;justify-content:center;padding:16px}
+.voice-modal-card{width:min(100%,480px);max-height:88vh;overflow:auto;background:#fbfaf6;border-radius:20px;padding:20px;box-shadow:0 22px 70px #0004}
+.voice-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.voice-modal-heading h3{margin:5px 0 0;color:var(--green);font-size:20px}
+.voice-close{border:0;background:#edf0eb;color:var(--green);border-radius:50%;width:34px;height:34px;font-size:23px;line-height:1}
+.voice-intro,.voice-hint{font-size:12px;color:var(--muted);line-height:1.5}
+.voice-record-button,.voice-secondary-button,.voice-confirm-button,.voice-cancel-button{border:0;border-radius:10px;padding:12px 14px;font-weight:700;font-size:13px}
+.voice-record-button{width:100%;background:var(--green);color:#fff;margin:8px 0 13px}
+.voice-record-button.recording{background:#a64e3c}
+.voice-secondary-button{width:100%;background:#e9eee8;color:var(--green);margin-top:8px}
+.voice-label{display:block;color:var(--green);font-size:12px;font-weight:700;margin:11px 0 5px}
+#voiceAssistantTranscript,.voice-preview input,.voice-preview select,.voice-preview textarea{width:100%;padding:11px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text);font:inherit;font-size:13px}
+.voice-preview{border-top:1px solid var(--border);margin-top:17px;padding-top:12px}
+.voice-preview h4{margin:0;color:var(--green)}
+.voice-preview-actions{display:flex;gap:9px;margin-top:14px}
+.voice-cancel-button{background:#edf0eb;color:var(--green);flex:1}
+.voice-confirm-button{background:var(--green);color:#fff;flex:1.5}
+.voice-confirm-button:disabled{opacity:.55}
+@media(max-width:420px){.voice-assistant-button{width:142px;min-height:142px}.voice-modal-card{padding:16px}}
+
 </style>
 </head>
 
@@ -958,6 +985,59 @@ button { touch-action:manipulation; }
           <strong>Finances</strong><small>Revenus et règlements</small>
         </button>
       </section>
+      <section class="voice-assistant-launch">
+        <button type="button" id="voiceAssistantButton" class="voice-assistant-button hidden" aria-haspopup="dialog" aria-controls="voiceAssistantModal">
+          <span class="voice-assistant-mic">🎙</span>
+          <strong>Assistant vocal</strong>
+          <small>Dictez une action à PROPILOT</small>
+        </button>
+      </section>
+      <div id="voiceAssistantModal" class="voice-modal hidden" role="dialog" aria-modal="true" aria-labelledby="voiceAssistantTitle">
+        <div class="voice-modal-card">
+          <div class="voice-modal-heading">
+            <div><span class="dashboard-kicker">COMMANDE VOCALE</span><h3 id="voiceAssistantTitle">Que souhaitez-vous faire ?</h3></div>
+            <button type="button" id="voiceAssistantClose" class="voice-close" aria-label="Fermer">×</button>
+          </div>
+          <p class="voice-intro">Parlez ou écrivez votre demande. PROPILOT prépare une action à vérifier avant tout enregistrement.</p>
+          <button type="button" id="voiceAssistantRecord" class="voice-record-button">🎙 Appuyer pour parler</button>
+          <label class="voice-label" for="voiceAssistantTranscript">Votre demande</label>
+          <textarea id="voiceAssistantTranscript" rows="3" placeholder="Ex. Ajoute un ménage demain à la Villa Terre d'Èze à 10 h."></textarea>
+          <button type="button" id="voiceAssistantInterpret" class="voice-secondary-button">Préparer l’action</button>
+          <div id="voiceAssistantPreview" class="voice-preview hidden">
+            <h4>Vérifiez les informations</h4>
+            <p class="voice-hint">Aucune action ne sera enregistrée avant votre confirmation.</p>
+            <label class="voice-label" for="voiceAssistantAction">Action</label>
+            <select id="voiceAssistantAction"><option value="cleaning">Créer un ménage</option><option value="intervention">Créer une intervention</option></select>
+            <label class="voice-label" for="voiceAssistantProperty">Logement</label>
+            <select id="voiceAssistantProperty"></select>
+            <label class="voice-label" for="voiceAssistantTitleInput">Intitulé</label>
+            <input id="voiceAssistantTitleInput" type="text" maxlength="120">
+            <label class="voice-label" for="voiceAssistantDate">Date et heure</label>
+            <input id="voiceAssistantDate" type="datetime-local">
+            <div id="voiceAssistantCleaningFields">
+              <label class="voice-label" for="voiceAssistantScope">Type de logement</label>
+              <select id="voiceAssistantScope"><option value="Villa">Villa</option><option value="Chalet">Chalet</option></select>
+              <label class="voice-label" for="voiceAssistantNotes">Consignes / petite maintenance (facultatif)</label>
+              <textarea id="voiceAssistantNotes" rows="2" placeholder="Précisions pour l’équipe..."></textarea>
+            </div>
+            <div id="voiceAssistantInterventionFields" class="hidden">
+              <label class="voice-label" for="voiceAssistantCategory">Catégorie</label>
+              <select id="voiceAssistantCategory"></select>
+              <label class="voice-label" for="voiceAssistantPriority">Priorité</label>
+              <select id="voiceAssistantPriority"><option value="low">Basse</option><option value="normal" selected>Normale</option><option value="high">Haute</option><option value="urgent">Urgente</option></select>
+              <label class="voice-label" for="voiceAssistantCost">Prix proposé (€)</label>
+              <input id="voiceAssistantCost" type="number" min="0.01" step="0.01" placeholder="À renseigner">
+              <label class="voice-label" for="voiceAssistantDescription">Description</label>
+              <textarea id="voiceAssistantDescription" rows="2"></textarea>
+            </div>
+            <div id="voiceAssistantMessage" class="form-message" role="status"></div>
+            <div class="voice-preview-actions">
+              <button type="button" id="voiceAssistantCancel" class="voice-cancel-button">Annuler</button>
+              <button type="button" id="voiceAssistantConfirm" class="voice-confirm-button">Confirmer et enregistrer</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="dashboard-signoff"><span>PROPILOT</span><i></i> Une gestion plus simple, chaque jour.</div>
     </section>
 
@@ -1220,6 +1300,8 @@ async function openApp(user) {
   }
 
   showDashboardHome();
+  $("voiceAssistantButton").classList.toggle("hidden",!(currentUserIsOwner || currentUserIsAdmin));
+  setupVoiceAssistant();
   setupPushControls();
   startRealtimeSync();
 
@@ -3898,6 +3980,205 @@ async function loadFinance() {
     }
     panel.appendChild(card);
   });
+}
+
+
+/* ASSISTANT VOCAL PROPILOT · reconnaissance locale sans IA */
+let voiceAssistantProperties = [];
+let voiceRecognition = null;
+let voiceParsedDate = false;
+
+function voiceLocalDate(value) {
+  const d = value ? new Date(value) : new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+}
+function voiceNormalize(value) {
+  return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+}
+function voiceShowMessage(message,isError=false) {
+  const box = $("voiceAssistantMessage");
+  if (box) { box.textContent = message; box.className = "form-message" + (isError ? " error" : ""); }
+}
+function voiceSetAction(action) {
+  $("voiceAssistantAction").value = action;
+  $("voiceAssistantCleaningFields").classList.toggle("hidden",action !== "cleaning");
+  $("voiceAssistantInterventionFields").classList.toggle("hidden",action !== "intervention");
+  if (action === "intervention") $("voiceAssistantTitleInput").placeholder = "Ex. Fuite sous l’évier";
+  else $("voiceAssistantTitleInput").placeholder = "Ménage Villa";
+}
+async function voiceOpen() {
+  if (!(currentUserIsOwner || currentUserIsAdmin)) return;
+  $("voiceAssistantModal").classList.remove("hidden");
+  $("voiceAssistantPreview").classList.add("hidden");
+  $("voiceAssistantTranscript").value = "";
+  voiceShowMessage("");
+  if (!voiceAssistantProperties.length) {
+    const {data,error} = await db.from("properties").select("id,name").order("name");
+    if (error) { voiceShowMessage("Impossible de charger les logements : " + error.message,true); return; }
+    voiceAssistantProperties = data || [];
+    const select = $("voiceAssistantProperty");
+    select.replaceChildren();
+    voiceAssistantProperties.forEach(p => select.add(new Option(p.name,p.id)));
+  }
+  if (!voiceAssistantProperties.length) voiceShowMessage("Aucun logement accessible à ce compte.",true);
+}
+function voiceClose() {
+  $("voiceAssistantModal").classList.add("hidden");
+  if (voiceRecognition) { try { voiceRecognition.stop(); } catch(e) {} }
+  voiceRecognition = null;
+  $("voiceAssistantRecord").classList.remove("recording");
+  $("voiceAssistantRecord").textContent = "🎙 Appuyer pour parler";
+}
+function voiceParseRequest(raw) {
+  const text = String(raw || "").trim();
+  const normalized = voiceNormalize(text);
+  const action = /\\b(menage|nettoyage|preparer le logement)\\b/.test(normalized) ? "cleaning" :
+    /\\b(intervention|reparation|reparer|depannage|travaux|fuite|panne|remplacer)\\b/.test(normalized) ? "intervention" : "cleaning";
+  let property = voiceAssistantProperties.find(p => normalized.includes(voiceNormalize(p.name)));
+  let date = new Date();
+  date.setHours(10,0,0,0);
+  let hasDate = false;
+  if (normalized.includes("demain")) { date.setDate(date.getDate()+1); hasDate = true; }
+  else if (normalized.includes("aujourd hui") || normalized.includes("aujourdhui")) { hasDate = true; }
+  else {
+    const m = normalized.match(/\\b(\\d{1,2})[\\/.-](\\d{1,2})(?:[\\/.-](\\d{2,4}))?\\b/);
+    if (m) {
+      let year = m[3] ? Number(m[3]) : date.getFullYear();
+      if (year < 100) year += 2000;
+      date = new Date(year,Number(m[2])-1,Number(m[1]),10,0,0,0);
+      hasDate = !Number.isNaN(date.getTime());
+    }
+  }
+  const timeMatch = normalized.match(/\\b(\\d{1,2})\\s*(?:h|heure)(?:\\s*(\\d{1,2}))?\\b/);
+  if (timeMatch) { date.setHours(Number(timeMatch[1]),Number(timeMatch[2] || 0),0,0); hasDate = true; }
+  const scope = /\\b(chalet)\\b/.test(normalized) ? "Chalet" : "Villa";
+  const priceMatch = normalized.match(/(\\d+(?:[,.]\\d{1,2})?)\\s*(?:euros?|€)/);
+  let title = action === "cleaning" ? "Ménage " + scope : "";
+  if (action === "intervention") {
+    const afterPour = text.match(/\\bpour\\s+(.+?)(?:\\s+(?:demain|aujourd'hui|a\\s+\\d|sur\\s+le|dans\\s+le)|$)/i);
+    title = afterPour ? afterPour[1].trim().replace(/[.?!]+$/,"") : "Nouvelle intervention";
+  }
+  const category = interventionCategories.find(c => normalized.includes(voiceNormalize(c))) ||
+    (/\\b(clim|climatisation|chauffage)\\b/.test(normalized) ? "Chauffage / Climatisation" :
+     /\\b(electricite|prise|ampoule)\\b/.test(normalized) ? "Électricité" :
+     /\\b(plomberie|fuite|robinet|evier)\\b/.test(normalized) ? "Plomberie" : "Autre");
+  return {action,propertyId:property?.id || "",date:voiceLocalDate(date),hasDate,scope,title,
+    cost:priceMatch ? priceMatch[1].replace(",",".") : "",category,description:text};
+}
+function voicePrepare() {
+  const raw = $("voiceAssistantTranscript").value.trim();
+  if (!raw) { voiceShowMessage("Dictez ou écrivez d’abord une demande.",true); return; }
+  const parsed = voiceParseRequest(raw);
+  voiceSetAction(parsed.action);
+  if (parsed.propertyId) $("voiceAssistantProperty").value = parsed.propertyId;
+  $("voiceAssistantTitleInput").value = parsed.title;
+  $("voiceAssistantDate").value = parsed.date;
+  $("voiceAssistantScope").value = parsed.scope;
+  $("voiceAssistantCategory").value = parsed.category;
+  $("voiceAssistantCost").value = parsed.cost;
+  $("voiceAssistantDescription").value = parsed.description;
+  $("voiceAssistantNotes").value = "";
+  voiceParsedDate = parsed.hasDate;
+  $("voiceAssistantPreview").classList.remove("hidden");
+  const warnings = [];
+  if (!parsed.propertyId) warnings.push("choisissez le logement");
+  if (!parsed.hasDate) warnings.push("vérifiez la date et l’heure préremplies");
+  if (parsed.action === "intervention" && !parsed.cost) warnings.push("renseignez le prix proposé");
+  voiceShowMessage(warnings.length ? "À compléter : " + warnings.join(" · ") + "." : "Demande comprise. Vérifiez chaque champ avant de confirmer.");
+}
+async function voiceStartRecording() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    voiceShowMessage("La reconnaissance vocale n’est pas disponible dans ce navigateur. Vous pouvez écrire votre demande dans le champ.",true);
+    return;
+  }
+  if (voiceRecognition) { try { voiceRecognition.stop(); } catch(e) {} voiceRecognition = null; }
+  voiceRecognition = new SpeechRecognition();
+  voiceRecognition.lang = "fr-FR";
+  voiceRecognition.interimResults = true;
+  voiceRecognition.continuous = false;
+  $("voiceAssistantRecord").classList.add("recording");
+  $("voiceAssistantRecord").textContent = "Écoute en cours…";
+  voiceShowMessage("Parlez maintenant. La reconnaissance est effectuée par le navigateur.");
+  voiceRecognition.onresult = event => {
+    let transcript = "";
+    for (let i=0;i<event.results.length;i++) transcript += event.results[i][0].transcript;
+    $("voiceAssistantTranscript").value = transcript;
+  };
+  voiceRecognition.onerror = event => voiceShowMessage("Reconnaissance vocale interrompue (" + event.error + "). Vous pouvez saisir votre demande.",true);
+  voiceRecognition.onend = () => {
+    $("voiceAssistantRecord").classList.remove("recording");
+    $("voiceAssistantRecord").textContent = "🎙 Appuyer pour parler";
+    voiceRecognition = null;
+  };
+  try { voiceRecognition.start(); } catch(e) { voiceShowMessage("Impossible de démarrer le micro. Autorisez son accès ou écrivez votre demande.",true); }
+}
+async function voiceConfirmAction() {
+  if (!(currentUserIsOwner || currentUserIsAdmin)) { voiceShowMessage("Cette fonction est réservée aux propriétaires et à l’administrateur.",true); return; }
+  const propertyId = $("voiceAssistantProperty").value;
+  const property = voiceAssistantProperties.find(p => p.id === propertyId);
+  const title = $("voiceAssistantTitleInput").value.trim();
+  const scheduledValue = $("voiceAssistantDate").value;
+  if (!property || !title || !scheduledValue) { voiceShowMessage("Le logement, l’intitulé et la date sont obligatoires.",true); return; }
+  const button = $("voiceAssistantConfirm");
+  button.disabled = true;
+  button.textContent = "Enregistrement…";
+  try {
+    if ($("voiceAssistantAction").value === "cleaning") {
+      const scope = $("voiceAssistantScope").value;
+      const {data:job,error} = await db.from("cleaning_jobs").insert({
+        property_id:propertyId,title:"Ménage " + scope,
+        cleaning_scope:scope === "Villa" ? "villa_full" : "chalet_only",
+        scheduled_at:new Date(scheduledValue).toISOString(),
+        maintenance_notes:$("voiceAssistantNotes").value.trim() || null,
+        status:"pending",created_by:currentUser.id
+      }).select("id").single();
+      if (error) throw error;
+      const tasks = cleaningTemplates[scope].map((task,index) => ({
+        job_id:job.id,category:task[0],label:task[1],is_required:true,is_completed:false,sort_order:index+1
+      }));
+      const {error:taskError} = await db.from("cleaning_tasks").insert(tasks);
+      if (taskError) throw new Error("Ménage créé, mais checklist non enregistrée : " + taskError.message);
+      voiceShowMessage("Ménage ajouté pour " + property.name + ".");
+    } else {
+      const cost = Number($("voiceAssistantCost").value);
+      if (!Number.isFinite(cost) || cost <= 0) throw new Error("Renseignez un prix proposé supérieur à zéro.");
+      const {data:created,error} = await db.from("interventions").insert({
+        property_id:propertyId,title,category:$("voiceAssistantCategory").value,
+        description:$("voiceAssistantDescription").value.trim() || null,
+        priority:$("voiceAssistantPriority").value,status:"pending",
+        scheduled_at:new Date(scheduledValue).toISOString(),cost,created_by:currentUser.id,
+        requested_at:new Date().toISOString()
+      }).select("id").single();
+      if (error) throw error;
+      voiceShowMessage("Intervention ajoutée pour " + property.name + ".");
+    }
+    $("voiceAssistantConfirm").textContent = "Enregistré";
+    setTimeout(() => {
+      voiceClose();
+      button.disabled = false;
+      button.textContent = "Confirmer et enregistrer";
+      if (activeModule === "cleaning") loadCleaning();
+      if (activeModule === "interventions") loadInterventions();
+    },900);
+  } catch(error) {
+    voiceShowMessage("Enregistrement impossible : " + error.message,true);
+    button.disabled = false;
+    button.textContent = "Réessayer";
+  }
+}
+function setupVoiceAssistant() {
+  const launch = $("voiceAssistantButton");
+  if (!launch || launch.dataset.ready) return;
+  launch.dataset.ready = "1";
+  launch.addEventListener("click",voiceOpen);
+  $("voiceAssistantClose").addEventListener("click",voiceClose);
+  $("voiceAssistantCancel").addEventListener("click",voiceClose);
+  $("voiceAssistantRecord").addEventListener("click",voiceStartRecording);
+  $("voiceAssistantInterpret").addEventListener("click",voicePrepare);
+  $("voiceAssistantConfirm").addEventListener("click",voiceConfirmAction);
+  $("voiceAssistantAction").addEventListener("change",event => voiceSetAction(event.target.value));
+  interventionCategories.forEach(category => $("voiceAssistantCategory").add(new Option(category,category)));
 }
 
 function showModule(module) {
