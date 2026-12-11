@@ -1376,7 +1376,7 @@ async function showProperties() {
     return;
   }
 
-  if (currentUserIsOwner) {
+  if (currentUserIsOwner || currentUserIsAdmin) {
     const createButton = addTextElement(panel,"button","+ Ajouter un hébergement","primary");
     createButton.type = "button";
     createButton.style.marginBottom = "14px";
@@ -1417,6 +1417,7 @@ async function showProperties() {
         const propertyId = crypto.randomUUID();
         const {error:createError} = await db.from("properties").insert({
           id:propertyId,
+          created_by:currentUser.id,
           name:name.value.trim(),
           address:address.value.trim() || null,
           description:description.value.trim() || null,
