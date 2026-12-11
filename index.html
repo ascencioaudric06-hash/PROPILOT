@@ -1491,7 +1491,7 @@ async function showProperties() {
       addTextElement(actions,"small","Ajoutez une adresse pour activer le GPS.");
     }
 
-    if (currentUserIsOwner) {
+    if (currentUserIsOwner || currentUserIsAdmin) {
       const connectionButton = addTextElement(actions,"button","Calendriers Airbnb / Booking","action-link");
       connectionButton.type = "button";
       const connectionPanel = document.createElement("div");
