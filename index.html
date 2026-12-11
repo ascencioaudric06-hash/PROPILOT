@@ -1405,29 +1405,31 @@ async function showProperties() {
         submit.disabled = true;
         submit.textContent = "Création...";
         feedback.textContent = "";
-        const {data:created,error:createError} = await db.from("properties").insert({
+        const propertyId = crypto.randomUUID();
+        const {error:createError} = await db.from("properties").insert({
+          id:propertyId,
           name:name.value.trim(),
           address:address.value.trim() || null,
           description:description.value.trim() || null,
           equipment:equipment.value.split(",").map(value => value.trim()).filter(Boolean)
-        }).select("id").single();
-        if (createError || !created) {
-          feedback.textContent = "Création impossible : " + (createError?.message || "réponse invalide.");
+        });
+        if (createError) {
+          feedback.textContent = "Création impossible : " + createError.message;
           feedback.className = "form-message error";
           submit.disabled = false;
           submit.textContent = "Créer mon hébergement";
           return;
         }
         const {error:memberError} = await db.from("property_members").insert({
-          property_id:created.id,
+          property_id:propertyId,
           user_id:currentUser.id,
           role:"owner"
         });
         if (memberError) {
-          feedback.textContent = "Le logement a été créé, mais son rattachement à votre compte a échoué. Contactez l’équipe PROPILOT avant de recommencer. (" + memberError.message + ")";
+          feedback.textContent = "Le logement a été créé, mais son rattachement à votre compte a échoué. Ne recommencez pas la création et contactez l’équipe PROPILOT. (" + memberError.message + ")";
           feedback.className = "form-message error";
-          submit.disabled = false;
-          submit.textContent = "Réessayer le rattachement";
+          submit.disabled = true;
+          submit.textContent = "Rattachement à vérifier";
           return;
         }
         await showProperties();
