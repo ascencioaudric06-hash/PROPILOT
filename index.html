@@ -519,6 +519,14 @@ main {
   letter-spacing:1px;
 }
 
+.calendar-connections{margin:12px 0;padding:14px;border:1px solid var(--border);border-radius:12px;background:#fbfcfa}
+.calendar-connection-row{padding:10px 0;border-bottom:1px solid var(--border)}
+.calendar-connection-row strong,.calendar-connection-row small{display:block}
+.calendar-connection-row strong{color:var(--green);font-size:13px}
+.calendar-connection-row small{color:var(--muted);font-size:11px;line-height:1.5;margin-top:4px;overflow-wrap:anywhere}
+.calendar-connection-form{display:grid;gap:9px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.calendar-connection-form label{display:block;color:var(--green);font-size:12px;font-weight:700}
+.calendar-connection-form input,.calendar-connection-form select{display:block;width:100%;margin-top:5px;padding:11px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text);font:inherit}
 /* CALENDRIER */
 .calendar-toolbar {
   display:flex;
@@ -973,6 +981,7 @@ const SUPABASE_KEY = "sb_publishable_PeGyyVmJXM0KT2zi9q4KiA_Flol8hEH";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const PUSH_PUBLIC_KEY_URL = SUPABASE_URL + "/functions/v1/propilot-push";
+const CALENDAR_SYNC_URL = SUPABASE_URL + "/functions/v1/propilot-calendar-sync";
 const PUSH_USER_IDS = ["259b03f4-8885-400f-a71a-41826016c7b8","ed5ef5ea-b4b8-43fc-b785-869ce41570fd"];
 const $ = id => document.getElementById(id);
 
@@ -1482,9 +1491,119 @@ async function showProperties() {
       addTextElement(actions,"small","Ajoutez une adresse pour activer le GPS.");
     }
 
-    item.appendChild(actions);
+    if (currentUserIsOwner) {
+      const connectionButton = addTextElement(actions,"button","Calendriers Airbnb / Booking","action-link");
+      connectionButton.type = "button";
+      const connectionPanel = document.createElement("div");
+      connectionPanel.className = "calendar-connections hidden";
+      connectionButton.addEventListener("click",async () => {
+        const opening = connectionPanel.classList.contains("hidden");
+        connectionPanel.classList.toggle("hidden");
+        if (opening) await renderOwnerCalendarConnections(connectionPanel,property);
+      });
+      item.appendChild(actions);
+      item.appendChild(connectionPanel);
+    } else {
+      item.appendChild(actions);
+    }
     panel.appendChild(item);
   });
+}
+
+async function callCalendarSync(payload) {
+  const {data} = await db.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Session expirée. Reconnectez-vous.");
+  const response = await fetch(CALENDAR_SYNC_URL, {
+    method:"POST",
+    headers:{"Authorization":"Bearer " + token,"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify(payload)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.error) throw new Error(result.error || "Synchronisation impossible.");
+  return result;
+}
+
+async function renderOwnerCalendarConnections(container, property) {
+  container.replaceChildren();
+  addTextElement(container,"h4","Connexions des plateformes");
+  const {data,error} = await db.from("property_calendar_connections")
+    .select("id,platform,active,sync_status,last_synced_at,last_error")
+    .eq("property_id",property.id).order("platform");
+  if (error) {
+    addTextElement(container,"p","Erreur : " + error.message,"form-message error");
+    return;
+  }
+  (data || []).forEach(connection => {
+    const row = document.createElement("div");
+    row.className = "calendar-connection-row";
+    const name = connection.platform === "airbnb" ? "Airbnb" : "Booking.com";
+    const status = !connection.active ? "Désactivée" :
+      connection.sync_status === "connected" ? "Connectée" :
+      connection.sync_status === "error" ? "Erreur" : "En attente";
+    addTextElement(row,"strong",name + " · " + status);
+    if (connection.last_synced_at) addTextElement(row,"small","Dernière synchronisation : " + new Date(connection.last_synced_at).toLocaleString("fr-FR"));
+    if (connection.last_error) addTextElement(row,"small",connection.last_error,"form-message error");
+    if (connection.active) {
+      const sync = addTextElement(row,"button","Synchroniser maintenant","action-link");
+      sync.type = "button";
+      sync.addEventListener("click",async () => {
+        sync.disabled = true; sync.textContent = "Synchronisation...";
+        try {
+          await callCalendarSync({action:"sync_property",property_id:property.id});
+          await renderOwnerCalendarConnections(container,property);
+          if (activeModule === "calendar") await loadCalendarEvents();
+        } catch (e) {
+          addTextElement(row,"small",e.message,"form-message error");
+          sync.disabled = false; sync.textContent = "Réessayer";
+        }
+      });
+      const disable = addTextElement(row,"button","Désactiver","action-link");
+      disable.type = "button";
+      disable.addEventListener("click",async () => {
+        if (!confirm("Désactiver cette synchronisation ?")) return;
+        disable.disabled = true;
+        try {
+          await callCalendarSync({action:"disable_connection",connection_id:connection.id});
+          await renderOwnerCalendarConnections(container,property);
+        } catch (e) {
+          addTextElement(row,"small",e.message,"form-message error");
+          disable.disabled = false;
+        }
+      });
+    }
+    container.appendChild(row);
+  });
+
+  const form = document.createElement("form");
+  form.className = "calendar-connection-form";
+  const platformLabel = addTextElement(form,"label","Plateforme");
+  const platform = document.createElement("select");
+  platform.required = true;
+  platform.add(new Option("Choisir une plateforme",""));
+  platform.add(new Option("Airbnb","airbnb"));
+  platform.add(new Option("Booking.com","booking"));
+  platformLabel.appendChild(platform);
+  const urlLabel = addTextElement(form,"label","Lien iCal");
+  const url = document.createElement("input");
+  url.type = "url"; url.required = true; url.placeholder = "https://...";
+  urlLabel.appendChild(url);
+  addTextElement(form,"small","Collez le lien iCal fourni par Airbnb ou Booking.com. Ce lien reste privé.","cleaning-meta");
+  const save = addTextElement(form,"button","Enregistrer et synchroniser","primary");
+  save.type = "submit";
+  const message = addTextElement(form,"p","","form-message");
+  form.addEventListener("submit",async event => {
+    event.preventDefault(); save.disabled = true; save.textContent = "Connexion...";
+    try {
+      await callCalendarSync({action:"save_connection",property_id:property.id,platform:platform.value,ical_url:url.value.trim()});
+      await renderOwnerCalendarConnections(container,property);
+      if (activeModule === "calendar") await loadCalendarEvents();
+    } catch (e) {
+      message.textContent = e.message; message.className = "form-message error";
+      save.disabled = false; save.textContent = "Réessayer";
+    }
+  });
+  form.appendChild(save); form.appendChild(message); container.appendChild(form);
 }
 
 /* OUTILS CALENDRIER */
@@ -1635,6 +1754,7 @@ async function loadCalendarEvents() {
 
     db.from("bookings")
       .select("id,property_id,guest_label,arrival_date,arrival_time,departure_date,departure_time,source,status,note,checkin_notes")
+      .neq("status","cancelled")
       .lte("arrival_date",end)
       .gte("departure_date",start),
 
