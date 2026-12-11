@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.1 | Property Management System</title>
+<title>PROPILOT V2.2 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -924,7 +924,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.1</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1229,7 +1229,8 @@ function startRealtimeSync() {
       }
 
       if (table === "property_members") {
-        openApp(currentUser);
+        const changedUserId = payload.new?.user_id || payload.old?.user_id;
+        if (changedUserId === currentUser?.id) openApp(currentUser);
         return;
       }
 
