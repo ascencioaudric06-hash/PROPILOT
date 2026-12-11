@@ -1208,7 +1208,9 @@ function startRealtimeSync() {
     "interventions",
     "intervention_tasks",
     "properties",
+    "property_members",
     "property_attachments",
+    "finance_group_members",
     "service_entries",
     "service_rates",
     "service_rate_proposals"
@@ -1226,6 +1228,11 @@ function startRealtimeSync() {
         if (uploader === currentUser?.id) return;
       }
 
+      if (table === "property_members") {
+        openApp(currentUser);
+        return;
+      }
+
       const moduleByTable = {
         bookings: ["calendar"],
         cleaning_jobs: ["cleaning","calendar"],
@@ -1233,7 +1240,9 @@ function startRealtimeSync() {
         interventions: ["interventions","calendar"],
         intervention_tasks: ["interventions"],
         properties: ["properties","cleaning","interventions","calendar","rates","finance"],
+        property_members: [],
         property_attachments: ["cleaning","interventions","calendar"],
+        finance_group_members: ["finance"],
         service_entries: ["finance"],
         service_rates: ["rates"],
         service_rate_proposals: ["rates"]
@@ -3743,7 +3752,7 @@ async function loadFinance() {
 
   const entries = entryResult.data || [];
   const groupMembers = groupMemberResult.data || [];
-  const isSharedAccount = groupMembers.length > 0;
+  const isSharedAccount = groupMembers.length > 1;
   const isPropertyOwner = (memberResult.data || []).some(member => member.role === "owner");
   const providerIds = [...new Set(entries.map(entry => entry.performed_by).filter(Boolean))];
   const propertyIds = [...new Set(entries.map(entry => entry.property_id).filter(Boolean))];
