@@ -3993,7 +3993,7 @@ function voiceLocalDate(value) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
 }
 function voiceNormalize(value) {
-  return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 }
 function voiceShowMessage(message,isError=false) {
   const box = $("voiceAssistantMessage");
@@ -4032,8 +4032,8 @@ function voiceClose() {
 function voiceParseRequest(raw) {
   const text = String(raw || "").trim();
   const normalized = voiceNormalize(text);
-  const action = /\\b(menage|nettoyage|preparer le logement)\\b/.test(normalized) ? "cleaning" :
-    /\\b(intervention|reparation|reparer|depannage|travaux|fuite|panne|remplacer)\\b/.test(normalized) ? "intervention" : "cleaning";
+  const action = /\b(menage|nettoyage|preparer le logement)\b/.test(normalized) ? "cleaning" :
+    /\b(intervention|reparation|reparer|depannage|travaux|fuite|panne|remplacer)\b/.test(normalized) ? "intervention" : "cleaning";
   let property = voiceAssistantProperties.find(p => normalized.includes(voiceNormalize(p.name)));
   let date = new Date();
   date.setHours(10,0,0,0);
@@ -4041,7 +4041,7 @@ function voiceParseRequest(raw) {
   if (normalized.includes("demain")) { date.setDate(date.getDate()+1); hasDate = true; }
   else if (normalized.includes("aujourd hui") || normalized.includes("aujourdhui")) { hasDate = true; }
   else {
-    const m = normalized.match(/\\b(\\d{1,2})[\\/.-](\\d{1,2})(?:[\\/.-](\\d{2,4}))?\\b/);
+    const m = normalized.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/);
     if (m) {
       let year = m[3] ? Number(m[3]) : date.getFullYear();
       if (year < 100) year += 2000;
@@ -4049,19 +4049,19 @@ function voiceParseRequest(raw) {
       hasDate = !Number.isNaN(date.getTime());
     }
   }
-  const timeMatch = normalized.match(/\\b(\\d{1,2})\\s*(?:h|heure)(?:\\s*(\\d{1,2}))?\\b/);
+  const timeMatch = normalized.match(/\b(\d{1,2})\s*(?:h|heure)(?:\s*(\d{1,2}))?\b/);
   if (timeMatch) { date.setHours(Number(timeMatch[1]),Number(timeMatch[2] || 0),0,0); hasDate = true; }
-  const scope = /\\b(chalet)\\b/.test(normalized) ? "Chalet" : "Villa";
-  const priceMatch = normalized.match(/(\\d+(?:[,.]\\d{1,2})?)\\s*(?:euros?|€)/);
+  const scope = /\b(chalet)\b/.test(normalized) ? "Chalet" : "Villa";
+  const priceMatch = normalized.match(/(\d+(?:[,.]\d{1,2})?)\s*(?:euros?|€)/);
   let title = action === "cleaning" ? "Ménage " + scope : "";
   if (action === "intervention") {
-    const afterPour = text.match(/\\bpour\\s+(.+?)(?:\\s+(?:demain|aujourd'hui|a\\s+\\d|sur\\s+le|dans\\s+le)|$)/i);
+    const afterPour = text.match(/\bpour\s+(.+?)(?:\s+(?:demain|aujourd'hui|a\s+\d|sur\s+le|dans\s+le)|$)/i);
     title = afterPour ? afterPour[1].trim().replace(/[.?!]+$/,"") : "Nouvelle intervention";
   }
   const category = interventionCategories.find(c => normalized.includes(voiceNormalize(c))) ||
-    (/\\b(clim|climatisation|chauffage)\\b/.test(normalized) ? "Chauffage / Climatisation" :
-     /\\b(electricite|prise|ampoule)\\b/.test(normalized) ? "Électricité" :
-     /\\b(plomberie|fuite|robinet|evier)\\b/.test(normalized) ? "Plomberie" : "Autre");
+    (/\b(clim|climatisation|chauffage)\b/.test(normalized) ? "Chauffage / Climatisation" :
+     /\b(electricite|prise|ampoule)\b/.test(normalized) ? "Électricité" :
+     /\b(plomberie|fuite|robinet|evier)\b/.test(normalized) ? "Plomberie" : "Autre");
   return {action,propertyId:property?.id || "",date:voiceLocalDate(date),hasDate,scope,title,
     cost:priceMatch ? priceMatch[1].replace(",",".") : "",category,description:text};
 }
