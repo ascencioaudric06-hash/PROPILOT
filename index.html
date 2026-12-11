@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PROPILOT">
-<title>PROPILOT V2.0.7 | Property Management System</title>
+<title>PROPILOT V2.0.8 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -924,7 +924,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.8</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3993,7 +3993,7 @@ function voiceLocalDate(value) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
 }
 function voiceNormalize(value) {
-  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’‘]/g,"'").toLowerCase();
 }
 function voiceShowMessage(message,isError=false) {
   const box = $("voiceAssistantMessage");
@@ -4039,7 +4039,7 @@ function voiceParseRequest(raw) {
   date.setHours(10,0,0,0);
   let hasDate = false;
   if (normalized.includes("demain")) { date.setDate(date.getDate()+1); hasDate = true; }
-  else if (normalized.includes("aujourd hui") || normalized.includes("aujourdhui")) { hasDate = true; }
+  else if (/aujourd.?hui/.test(normalized)) { hasDate = true; }
   else {
     const m = normalized.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/);
     if (m) {
