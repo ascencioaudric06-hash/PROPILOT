@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PROPILOT">
-<title>PROPILOT V2.0.5 | Property Management System</title>
+<title>PROPILOT V2.0.6 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -889,7 +889,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.5</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.0.6</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -979,6 +979,7 @@ const $ = id => document.getElementById(id);
 let signupMode = false;
 let currentUser = null;
 let currentUserIsOperations = false;
+let currentUserIsOwner = false;
 let currentUserIsAdmin = false;
 let currentUserHasAdmin = false;
 let activeModule = "properties";
@@ -1192,6 +1193,8 @@ async function openApp(user) {
   const memberships = membershipResult.data || [];
   currentUserIsOperations = !currentUserIsAdmin &&
     memberships.some(item => item.role === "operations");
+  currentUserIsOwner = !currentUserIsAdmin &&
+    memberships.some(item => item.role === "owner");
 
   const modeButton = $("modeToggleButton");
   modeButton.classList.toggle("hidden",!currentUserHasAdmin);
@@ -1203,6 +1206,8 @@ async function openApp(user) {
     $("userRole").textContent = "Administrateur";
   } else if (currentUserIsOperations) {
     $("userRole").textContent = "Gestionnaire opérationnelle";
+  } else if (currentUserIsOwner) {
+    $("userRole").textContent = "Propriétaire";
   }
 
   showDashboardHome();
@@ -1362,9 +1367,79 @@ async function showProperties() {
     return;
   }
 
+  if (currentUserIsOwner) {
+    const createButton = addTextElement(panel,"button","+ Ajouter un hébergement","primary");
+    createButton.type = "button";
+    createButton.style.marginBottom = "14px";
+    createButton.addEventListener("click",() => {
+      if (panel.querySelector("#ownerPropertyForm")) return;
+      const form = document.createElement("form");
+      form.id = "ownerPropertyForm";
+      form.className = "panel cleaning-form";
+      form.style.marginTop = "0";
+      addTextElement(form,"h3","Ajouter un hébergement");
+      const field = (labelText,tag,type,placeholder,required=false) => {
+        const label = document.createElement("label");
+        label.textContent = labelText;
+        const input = document.createElement(tag);
+        if (type) input.type = type;
+        input.placeholder = placeholder;
+        input.required = required;
+        label.appendChild(input);
+        form.appendChild(label);
+        return input;
+      };
+      const name = field("Nom du logement","input","text","Ex. Appartement du centre",true);
+      const address = field("Adresse","input","text","Adresse complète");
+      const description = field("Description","textarea",null,"Quelques informations sur le logement");
+      const equipment = field("Équipements (séparés par des virgules)","textarea",null,"Ex. Wi-Fi, climatisation, parking");
+      const submit = addTextElement(form,"button","Créer mon hébergement","primary");
+      submit.type = "submit";
+      const feedback = addTextElement(form,"p","","form-message");
+      const cancel = addTextElement(form,"button","Annuler","secondary");
+      cancel.type = "button";
+      cancel.addEventListener("click",() => form.remove());
+      form.addEventListener("submit",async event => {
+        event.preventDefault();
+        if (!name.value.trim()) return;
+        submit.disabled = true;
+        submit.textContent = "Création...";
+        feedback.textContent = "";
+        const {data:created,error:createError} = await db.from("properties").insert({
+          name:name.value.trim(),
+          address:address.value.trim() || null,
+          description:description.value.trim() || null,
+          equipment:equipment.value.split(",").map(value => value.trim()).filter(Boolean)
+        }).select("id").single();
+        if (createError || !created) {
+          feedback.textContent = "Création impossible : " + (createError?.message || "réponse invalide.");
+          feedback.className = "form-message error";
+          submit.disabled = false;
+          submit.textContent = "Créer mon hébergement";
+          return;
+        }
+        const {error:memberError} = await db.from("property_members").insert({
+          property_id:created.id,
+          user_id:currentUser.id,
+          role:"owner"
+        });
+        if (memberError) {
+          feedback.textContent = "Le logement a été créé, mais son rattachement à votre compte a échoué. Contactez l’équipe PROPILOT avant de recommencer. (" + memberError.message + ")";
+          feedback.className = "form-message error";
+          submit.disabled = false;
+          submit.textContent = "Réessayer le rattachement";
+          return;
+        }
+        await showProperties();
+      });
+      panel.insertBefore(form,createButton.nextSibling);
+      name.focus();
+    });
+  }
+
   if (!data || !data.length) {
     addTextElement(panel,"p",
-      "Aucun logement n'est encore accessible à ce compte. Vous pourrez retrouver ici les logements qui vous seront attribués.",
+      "Aucun logement n'est encore accessible à ce compte. Vous pouvez ajouter votre premier hébergement ci-dessus.",
       "empty");
     return;
   }
