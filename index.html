@@ -1999,7 +1999,8 @@ function showBookingForm(container) {
   const accommodation = document.createElement("select");
   accommodation.add(new Option("Villa + chalet","villa_chalet"));
   accommodation.add(new Option("Chalet seul","chalet_only"));
-  field("Hébergement réservé",accommodation);\n
+  field("Hébergement réservé",accommodation);
+
   const guest = document.createElement("input");
   guest.type = "text";
   guest.placeholder = "Nom du client";
