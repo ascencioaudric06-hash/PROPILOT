@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.5 | Property Management System</title>
+<title>PROPILOT V2.6 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -979,7 +979,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3939,7 +3939,7 @@ async function loadFinance() {
 
   const [entryResult,groupMemberResult,memberResult] = await Promise.all([
     db.from("service_entries")
-      .select("id,property_id,performed_by,title,description,total_amount,performed_at,payment_status,paid_at,payment_month,intervention_id")
+      .select("id,property_id,performed_by,title,description,quantity,total_amount,performed_at,payment_status,paid_at,payment_month,intervention_id")
       .order("performed_at",{ascending:false}),
     db.from("finance_group_members").select("user_id"),
     db.from("property_members").select("role").eq("user_id",currentUser.id)
@@ -4065,7 +4065,7 @@ async function loadFinance() {
     const totals = personTotals.get(key);
     const amount = Number(entry.total_amount || 0);
     totals.total += amount;
-    totals.count += 1;
+    totals.count += Number(entry.quantity || 1);
     if (entry.payment_status !== "paid") totals.due += amount;
   });
 
@@ -4162,7 +4162,7 @@ async function loadFinance() {
     propertyName.textContent = propertyGroup.name;
     const propertyMeta = document.createElement("span");
     propertyMeta.className = "cleaning-meta";
-    propertyMeta.textContent = propertyEntries.length + " prestation(s)";
+    propertyMeta.textContent = propertyEntries.reduce((sum,entry) => sum + Number(entry.quantity || 1),0) + " prestation(s)";
     propertyHeading.append(propertyName,propertyMeta);
     const propertyAmount = document.createElement("div");
     propertyAmount.className = "finance-group-amount";
@@ -4176,11 +4176,14 @@ async function loadFinance() {
     const serviceGroups = new Map();
     propertyEntries.forEach(entry => {
       const serviceName = entry.title || "Prestation";
-      if (!serviceGroups.has(serviceName)) serviceGroups.set(serviceName,[]);
-      serviceGroups.get(serviceName).push(entry);
+      const serviceKey = serviceName.trim().toLocaleLowerCase("fr-FR");
+      if (!serviceGroups.has(serviceKey)) serviceGroups.set(serviceKey,{name:serviceName,entries:[]});
+      serviceGroups.get(serviceKey).entries.push(entry);
     });
 
-    serviceGroups.forEach((serviceEntries,serviceName) => {
+    serviceGroups.forEach(serviceGroup => {
+      const serviceEntries = serviceGroup.entries;
+      const serviceName = serviceGroup.name;
       const serviceTotal = serviceEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
       const serviceDue = serviceEntries
         .filter(entry => entry.payment_status !== "paid")
@@ -4194,7 +4197,8 @@ async function loadFinance() {
       serviceTitle.textContent = serviceName;
       const serviceMeta = document.createElement("span");
       serviceMeta.className = "cleaning-meta";
-      serviceMeta.textContent = serviceEntries.length + (serviceEntries.length > 1 ? " passages" : " prestation");
+      const serviceCount = serviceEntries.reduce((sum,entry) => sum + Number(entry.quantity || 1),0);
+      serviceMeta.textContent = serviceCount + (serviceCount > 1 ? " prestations" : " prestation");
       serviceHeading.append(serviceTitle,serviceMeta);
       const serviceAmount = document.createElement("div");
       serviceAmount.className = "finance-group-amount";
