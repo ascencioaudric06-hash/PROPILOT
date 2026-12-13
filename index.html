@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.6 | Property Management System</title>
+<title>PROPILOT V2.2.7 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -926,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.6</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.7</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2378,7 +2378,7 @@ async function updateCleaningStatus(job,status,button) {
 async function loadCleaning() {
   activeModule = "cleaning";
   showModulePage();
-  $("contentTitle").textContent = "Ménages";
+  $("contentTitle").textContent = "Ménages et check-in";
   const panel = $("contentPanel");
   panel.replaceChildren();
   addTextElement(panel,"p","Chargement des missions de ménage...","empty");
@@ -2579,9 +2579,9 @@ function renderCleaning() {
         title:isCheckin ? "Check-in · " + (selectedBooking?.guest_label || "Voyageur") : "Ménage " + scope,
         cleaning_scope:isCheckin ? "custom" : (scope === "Villa" ? "villa_full" : "chalet_only"),
         scheduled_at:new Date(dateInput.value).toISOString(),
-        exceptional_cleaning_reason:exceptionalReason.value || null,
-        exceptional_cleaning_notes:exceptionalNotes.value.trim() || null,
-        maintenance_notes:maintenanceNotes.value.trim() || null,
+        exceptional_cleaning_reason:isCheckin ? null : (exceptionalReason.value || null),
+        exceptional_cleaning_notes:isCheckin ? null : (exceptionalNotes.value.trim() || null),
+        maintenance_notes:isCheckin ? null : (maintenanceNotes.value.trim() || null),
         status:"pending",
         created_by:currentUser.id
       })
@@ -2644,7 +2644,7 @@ function renderCleaning() {
       }
     });
     if (!filteredJobs.length) {
-      const emptyLabels = {pending:"Aucun ménage à faire.",in_progress:"Aucun ménage en cours.",completed:"Aucun ménage terminé."};
+      const emptyLabels = {pending:"Aucun ordre de mission à faire.",in_progress:"Aucun ordre de mission en cours.",completed:"Aucun ordre de mission terminé."};
       addTextElement(cleaningList,"p",emptyLabels[selectedCleaningStatus],"empty");
       return;
     }
