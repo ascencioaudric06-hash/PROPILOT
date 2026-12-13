@@ -2614,11 +2614,11 @@ function renderCleaning(missionType = "cleaning") {
         true
       );
       submit.disabled = false;
-      await loadCleaning();
+      await loadCleaning(missionType);
       return;
     }
 
-    await loadCleaning();
+    await loadCleaning(missionType);
   });
 
   panel.appendChild(form);
