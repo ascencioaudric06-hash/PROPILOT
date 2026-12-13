@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.3.4 | Property Management System</title>
+<title>PROPILOT V2.3.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -979,7 +979,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.4</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.5</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1354,7 +1354,7 @@ async function openApp(user) {
   const memberships = membershipResult.data || [];
   currentUserIsOperations = !currentUserIsAdmin &&
     memberships.some(item => item.role === "operations");
-  currentUserIsOwner = !currentUserIsAdmin &&
+  currentUserIsOwner = !currentUserIsAdmin && !currentUserHasAdmin &&
     memberships.some(item => item.role === "owner");
   const checkinModuleButton = $("checkinModuleButton");
   if (checkinModuleButton) {
@@ -2839,26 +2839,28 @@ function renderCleaning(missionType = "cleaning") {
       taskArea.appendChild(checkinChecklist);
       addTextElement(checkinChecklist,"h5","Checklist du check-in");
       loadCleaningTasks(job,checkinChecklist);
-      addTextElement(taskArea,"h5","Observations du check-in");
-      const checkinNotes = document.createElement("textarea");
-      checkinNotes.className = "media-notes";
-      checkinNotes.placeholder = "État du logement, équipements, propreté, anomalies constatées...";
-      checkinNotes.value = job.checkin_notes || "";
-      const canExecuteCheckin = currentUserIsOperations || currentUserIsAdmin;
-      checkinNotes.readOnly = isCompleted || !canExecuteCheckin;
-      taskArea.appendChild(checkinNotes);
-      if (!isCompleted && canExecuteCheckin) {
-        const saveCheckinNotes = addTextElement(taskArea,"button","Enregistrer les observations","media-save");
-        saveCheckinNotes.type = "button";
-        saveCheckinNotes.addEventListener("click",async () => {
-          saveCheckinNotes.disabled = true;
-          const {error} = await db.from("cleaning_jobs").update({checkin_notes:checkinNotes.value.trim() || null}).eq("id",job.id);
-          if (error) alert("Impossible d’enregistrer les observations : " + error.message);
-          else saveCheckinNotes.textContent = "Observations enregistrées";
-          saveCheckinNotes.disabled = false;
-        });
+      if (job.status !== "pending") {
+        addTextElement(taskArea,"h5","Observations du check-in");
+        const checkinNotes = document.createElement("textarea");
+        checkinNotes.className = "media-notes";
+        checkinNotes.placeholder = "État du logement, équipements, propreté, anomalies constatées...";
+        checkinNotes.value = job.checkin_notes || "";
+        const canExecuteCheckin = currentUserIsOperations || currentUserIsAdmin;
+        checkinNotes.readOnly = isCompleted || !canExecuteCheckin;
+        taskArea.appendChild(checkinNotes);
+        if (!isCompleted && canExecuteCheckin) {
+          const saveCheckinNotes = addTextElement(taskArea,"button","Enregistrer les observations","media-save");
+          saveCheckinNotes.type = "button";
+          saveCheckinNotes.addEventListener("click",async () => {
+            saveCheckinNotes.disabled = true;
+            const {error} = await db.from("cleaning_jobs").update({checkin_notes:checkinNotes.value.trim() || null}).eq("id",job.id);
+            if (error) alert("Impossible d’enregistrer les observations : " + error.message);
+            else saveCheckinNotes.textContent = "Observations enregistrées";
+            saveCheckinNotes.disabled = false;
+          });
+        }
+        renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isCompleted && canExecuteCheckin});
       }
-      renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isCompleted && canExecuteCheckin});
     } else {
       addTextElement(taskArea,"p","Chargement de la checklist...","empty");
       loadCleaningTasks(job,taskArea);
