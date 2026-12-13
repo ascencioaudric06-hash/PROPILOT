@@ -2735,7 +2735,7 @@ function renderCleaning(missionType = "cleaning") {
       );
     }
 
-    if ((currentUserIsOperations || currentUserIsAdmin) && job.status === "pending") {
+    if ((job.mission_type !== "checkin" || currentUserIsOperations || currentUserIsAdmin) && job.status === "pending") {
       const startButton = addTextElement(
         card,
         "button",
@@ -2746,7 +2746,7 @@ function renderCleaning(missionType = "cleaning") {
       startButton.addEventListener("click",() => {
         updateCleaningStatus(job,"in_progress",startButton);
       });
-    } else if ((currentUserIsOperations || currentUserIsAdmin) && job.status === "in_progress") {
+    } else if ((job.mission_type !== "checkin" || currentUserIsOperations || currentUserIsAdmin) && job.status === "in_progress") {
       const finishButton = addTextElement(
         card,
         "button",
@@ -2963,7 +2963,7 @@ async function loadCleaningTasks(job,taskArea) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.checked = !!task.is_completed;
-    checkbox.disabled = job.status !== "in_progress" || !(currentUserIsOperations || currentUserIsAdmin);
+    checkbox.disabled = job.status !== "in_progress" || (job.mission_type === "checkin" && !(currentUserIsOperations || currentUserIsAdmin));
 
     const textBox = document.createElement("span");
     textBox.textContent = task.label || "Tâche";
