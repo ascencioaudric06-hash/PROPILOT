@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.3.6 | Property Management System</title>
+<title>PROPILOT V2.3.7 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -979,7 +979,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.6</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.7</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2416,47 +2416,110 @@ function cleaningStatusClass(status) {
   return "";
 }
 
+
+let missionPdfLibraryPromise=null;
+async function ensureMissionPdfLibrary(){
+ if(window.jspdf?.jsPDF)return window.jspdf.jsPDF;
+ if(!missionPdfLibraryPromise)missionPdfLibraryPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");script.src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js";
+  script.onload=()=>window.jspdf?.jsPDF?resolve(window.jspdf.jsPDF):reject(new Error("Générateur PDF indisponible."));
+  script.onerror=()=>reject(new Error("Impossible de charger le générateur PDF."));document.head.appendChild(script);
+ });
+ return missionPdfLibraryPromise;
+}
+function missionPdfText(doc,value,x,y,width=178,size=10){
+ const t=String(value??"").trim();if(!t)return y;doc.setFont("helvetica","normal");doc.setFontSize(size);doc.setTextColor(45,58,51);
+ const lines=doc.splitTextToSize(t,width);if(y+lines.length*5>280){doc.addPage();y=18;}doc.text(lines,x,y);return y+lines.length*5+2;
+}
+function missionPdfSection(doc,title,y){
+ if(y>270){doc.addPage();y=18;}doc.setFillColor(23,59,50);doc.roundedRect(15,y-5,180,9,2,2,"F");
+ doc.setFont("helvetica","bold");doc.setFontSize(10);doc.setTextColor(255,255,255);doc.text(title,19,y+1);return y+12;
+}
+async function missionPhotoData(path){
+ const {data,error}=await db.storage.from("propilot-private").createSignedUrl(path,3600);if(error||!data?.signedUrl)throw new Error("Photo inaccessible");
+ const response=await fetch(data.signedUrl);if(!response.ok)throw new Error("Photo inaccessible");const blob=await response.blob();const url=URL.createObjectURL(blob);
+ try{const img=new Image();img.src=url;await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;});
+ const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");
+ c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ c.getContext("2d").drawImage(img,0,0,c.width,c.height);return {data:c.toDataURL("image/jpeg",.76),ratio:c.height/c.width};
+ }finally{URL.revokeObjectURL(url);}
+}
+async function buildMissionPdf(o){
+ const JsPDF=await ensureMissionPdfLibrary(),doc=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"}),j=o.job;
+ const intervention=o.kind==="intervention",checkin=o.kind==="checkin",kind=intervention?"INTERVENTION":checkin?"CHECK-IN":"MÉNAGE";
+ const date=new Date().toLocaleString("fr-FR"),planned=j.scheduled_at?new Date(j.scheduled_at).toLocaleString("fr-FR"):"Non renseignée";
+ let y=22;doc.setFillColor(23,59,50);doc.rect(0,0,210,43,"F");doc.setFont("helvetica","bold");doc.setFontSize(20);doc.setTextColor(255,255,255);doc.text("ProPilot",15,18);
+ doc.setFontSize(11);doc.setTextColor(220,201,158);doc.text("COMPTE RENDU DE PRESTATION · "+kind,15,29);doc.setFontSize(9);doc.setTextColor(255,255,255);doc.text("Généré le "+date,15,36);
+ y=missionPdfSection(doc,"INFORMATIONS GÉNÉRALES",54);
+ y=missionPdfText(doc,"Logement : "+(o.propertyName||"Logement"),18,y,178,11);y=missionPdfText(doc,"Prestation : "+(j.title||kind),18,y);
+ y=missionPdfText(doc,"Date prévue : "+planned,18,y);y=missionPdfText(doc,"Terminée le : "+date,18,y);y=missionPdfText(doc,"Réalisée par : "+(currentUserName||currentUser?.email||"Membre ProPilot"),18,y);
+ if(checkin){y=missionPdfText(doc,"Périmètre : "+(j.cleaning_scope==="chalet_only"?"Chalet":"Villa et chalet"),18,y);if(o.booking?.guest_label)y=missionPdfText(doc,"Voyageur : "+o.booking.guest_label,18,y);if(o.booking?.arrival_date)y=missionPdfText(doc,"Arrivée prévue : "+new Date(o.booking.arrival_date+"T00:00:00").toLocaleDateString("fr-FR")+(o.booking.arrival_time?" à "+o.booking.arrival_time:""),18,y);}
+ else if(!intervention){y=missionPdfText(doc,"Périmètre : "+(j.cleaning_scope==="chalet_only"?"Chalet uniquement":"Villa, chalet et extérieurs de la résidence"),18,y);if(j.exceptional_cleaning_reason)y=missionPdfText(doc,"Ménage exceptionnel : "+j.exceptional_cleaning_reason,18,y);if(j.exceptional_cleaning_notes)y=missionPdfText(doc,"Précisions : "+j.exceptional_cleaning_notes,18,y);if(j.maintenance_notes)y=missionPdfText(doc,"Petite maintenance : "+j.maintenance_notes,18,y);}
+ else{y=missionPdfText(doc,"Catégorie : "+(j.category||"Autre"),18,y);y=missionPdfText(doc,"Priorité : "+(interventionPriorityLabels[j.priority]||j.priority||"Normale"),18,y);y=missionPdfText(doc,"Montant convenu : "+Number(j.cost||0).toLocaleString("fr-FR",{style:"currency",currency:"EUR"}),18,y);if(j.description)y=missionPdfText(doc,"Description : "+j.description,18,y);}
+ y=missionPdfSection(doc,"CHECKLIST",y+3);const tasks=o.tasks||[];if(!tasks.length)y=missionPdfText(doc,"Aucune tâche enregistrée.",18,y);
+ tasks.forEach(t=>{y=missionPdfText(doc,(t.is_completed?"[X] ":"[ ] ")+t.label+(t.is_required?" · obligatoire":""),18,y);});
+ y=missionPdfSection(doc,"OBSERVATIONS",y+3);const notes=checkin?j.checkin_notes:intervention?j.notes:j.checkout_notes;y=missionPdfText(doc,notes||"Aucune observation renseignée.",18,y);
+ const photos=o.photos||[];y=missionPdfSection(doc,"PHOTOGRAPHIES ("+photos.length+")",y+3);
+ if(!photos.length)missionPdfText(doc,"Aucune photo jointe à cette prestation.",18,y);
+ for(const p of photos){try{const im=await missionPhotoData(p.storage_path),w=176,h=Math.min(100,w*im.ratio);if(y+h+18>282){doc.addPage();y=18;}
+ y=missionPdfText(doc,(p.label||"Photo")+" · "+new Date(p.created_at).toLocaleString("fr-FR"),18,y,178,9);doc.addImage(im.data,"JPEG",18,y,w,h,undefined,"FAST");y+=h+9;
+ }catch(e){y=missionPdfText(doc,"Photo non intégrée : "+(p.label||"pièce jointe"),18,y);}}
+ const pages=doc.getNumberOfPages();for(let n=1;n<=pages;n++){doc.setPage(n);doc.setDrawColor(220,224,216);doc.line(15,286,195,286);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(120,130,123);doc.text("ProPilot · Rapport de prestation",15,292);doc.text(n+" / "+pages,195,292,{align:"right"});}
+ return doc.output("blob");
+}
+async function createMissionReport(o){
+ const field=o.kind==="intervention"?"intervention_id":"cleaning_job_id",id=o.job.id;
+ const {data:existing,error:checkError}=await db.from("property_attachments").select("id,storage_path").eq(field,id).eq("category","mission_report").limit(1).maybeSingle();
+ if(checkError)throw new Error("Vérification du rapport impossible : "+checkError.message);if(existing)return existing;
+ const [prop,tasks,photos,booking,profile]=await Promise.all([
+  db.from("properties").select("name").eq("id",o.job.property_id).maybeSingle(),
+  o.kind==="intervention"?db.from("intervention_tasks").select("label,is_required,is_completed,sort_order").eq("intervention_id",id).order("sort_order"):db.from("cleaning_tasks").select("label,is_required,is_completed,sort_order").eq("job_id",id).order("sort_order"),
+  o.kind==="intervention"?db.from("property_attachments").select("storage_path,category,created_at").eq("intervention_id",id).eq("category","intervention").order("created_at"):
+   o.kind==="checkin"?db.from("property_attachments").select("storage_path,category,created_at").eq("booking_id",o.job.booking_id).eq("category","checkin").order("created_at"):
+   db.from("property_attachments").select("storage_path,category,created_at").eq("cleaning_job_id",id).in("category",["cleaning_before","cleaning_after","cleaning_checkout"]).order("created_at"),
+  o.job.booking_id?db.from("bookings").select("guest_label,arrival_date,arrival_time,departure_date").eq("id",o.job.booking_id).maybeSingle():Promise.resolve({data:null,error:null}),
+  db.from("profiles").select("full_name").eq("id",currentUser.id).maybeSingle()
+ ]);
+ const errs=[prop,tasks,photos,booking,profile].filter(x=>x.error);if(errs.length)throw new Error(errs.map(x=>x.error.message).join(" · "));
+ if(profile.data?.full_name)currentUserName=profile.data.full_name;
+ const labels={cleaning_before:"Avant ménage",cleaning_after:"Après ménage",cleaning_checkout:"Contrôle check-out",checkin:"Check-in",intervention:"Intervention"};
+ const blob=await buildMissionPdf({...o,propertyName:prop.data?.name, tasks:tasks.data||[],photos:(photos.data||[]).map(p=>({...p,label:labels[p.category]||"Photo"})),booking:booking.data});
+ const rid=window.crypto?.randomUUID?window.crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+ const path=o.job.property_id+"/"+(o.kind==="intervention"?"intervention":"cleaning_job")+"/"+id+"/mission_report/"+rid+".pdf";
+ const {error:uploadError}=await db.storage.from("propilot-private").upload(path,blob,{contentType:"application/pdf",upsert:false});
+ if(uploadError)throw new Error("Envoi du PDF impossible : "+uploadError.message);
+ const {data:created,error:insertError}=await db.from("property_attachments").insert({property_id:o.job.property_id,[field]:id,category:"mission_report",storage_path:path,uploaded_by:currentUser.id,caption:"Compte rendu PDF"}).select("id,storage_path").single();
+ if(insertError){await db.storage.from("propilot-private").remove([path]);throw new Error("Archivage du PDF impossible : "+insertError.message);}
+ return created;
+}
+async function renderMissionReportDownload(parent,o){
+ const {data,error}=await db.from("property_attachments").select("storage_path").eq(o.parentField,o.parentId).eq("category","mission_report").limit(1).maybeSingle();
+ if(error||!data)return;
+ const b=addTextElement(parent,"button","Télécharger le PDF","action-link");b.type="button";
+ b.addEventListener("click",async()=>{b.disabled=true;const old=b.textContent;b.textContent="Préparation...";
+ const {data:signed,error:e}=await db.storage.from("propilot-private").createSignedUrl(data.storage_path,3600,{download:"ProPilot-rapport.pdf"});
+ if(e||!signed?.signedUrl){alert("Téléchargement impossible : "+(e?.message||"lien indisponible"));b.disabled=false;b.textContent=old;return;}
+ const a=document.createElement("a");a.href=signed.signedUrl;a.target="_blank";a.rel="noopener";a.download="ProPilot-rapport.pdf";document.body.appendChild(a);a.click();a.remove();b.disabled=false;b.textContent=old;});
+}
+
+
 async function updateCleaningStatus(job,status,button) {
-  if (!job || !["in_progress","completed"].includes(status)) return;
-
-  if (status === "completed") {
-    const {data:tasks,error:tasksError} = await db
-      .from("cleaning_tasks")
-      .select("is_required,is_completed")
-      .eq("job_id",job.id);
-    if (tasksError) {
-      alert("Impossible de vérifier la checklist avant la clôture : " + tasksError.message);
-      return;
-    }
-    const remaining = (tasks || []).filter(task => task.is_required && !task.is_completed).length;
-    if (remaining > 0) {
-      alert("La mission ne peut pas être terminée : il reste " + remaining + " tâche(s) obligatoire(s) à cocher dans la checklist.");
-      return;
-    }
-    if (!confirm("Confirmer la fin de cette mission ? Elle sera verrouillée après validation.")) return;
-  }
-
-  const originalText = button.textContent;
-  button.disabled = true;
-  button.textContent = "Enregistrement...";
-
-  const {error} = await db
-    .from("cleaning_jobs")
-    .update({
-      status,
-      completed_at:status === "completed" ? new Date().toISOString() : null
-    })
-    .eq("id",job.id);
-
-  if (error) {
-    alert("Impossible de modifier le statut : " + error.message);
-    button.disabled = false;
-    button.textContent = originalText;
-    return;
-  }
-
-  selectedCleaningStatus = status;
-  await loadCleaning(job.mission_type || "cleaning");
+ if(!job||!["in_progress","completed"].includes(status))return;
+ if(status==="completed"){
+  const {data:tasks,error}=await db.from("cleaning_tasks").select("is_required,is_completed").eq("job_id",job.id);
+  if(error){alert("Impossible de vérifier la checklist : "+error.message);return;}
+  const remaining=(tasks||[]).filter(t=>t.is_required&&!t.is_completed).length;
+  if(remaining){alert("Il reste "+remaining+" tâche(s) obligatoire(s) à cocher.");return;}
+  if(!confirm("Confirmer la fin ? ProPilot va créer et archiver le compte rendu PDF avant de verrouiller la mission."))return;
+ }
+ const original=button.textContent;button.disabled=true;button.textContent=status==="completed"?"Création du rapport PDF...":"Enregistrement...";
+ if(status==="completed"){
+  try{await createMissionReport({kind:job.mission_type==="checkin"?"checkin":"cleaning",job});}
+  catch(err){alert("La mission reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent=original;return;}
+ }
+ const {error}=await db.from("cleaning_jobs").update({status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",job.id);
+ if(error){alert("Impossible de modifier le statut : "+error.message+(status==="completed"?" Le PDF est archivé et sera réutilisé à la prochaine tentative.":""));button.disabled=false;button.textContent=original;return;}
+ selectedCleaningStatus=status;await loadCleaning(job.mission_type||"cleaning");
 }
 
 async function loadCleaning(missionType = "cleaning") {
@@ -2898,6 +2961,7 @@ function renderCleaning(missionType = "cleaning") {
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:job.status !== "completed"});
     }
     if (finishButton) card.appendChild(finishButton);
+    if (isCompleted) renderMissionReportDownload(card,{parentField:"cleaning_job_id",parentId:job.id});
     });
   };
   statusOptions.forEach(option => {
@@ -3460,12 +3524,13 @@ function renderInterventions() {
     if (job.status === "in_progress") {
       const tasks = interventionTasks[job.id] || [];
       const requiredDone = tasks.filter(x => x.is_required).every(x => x.is_completed);
-      interventionButton(actions,"Terminer l'intervention","finish-action",() => {
-        if (!requiredDone) {
-          alert("Terminez d'abord toutes les tâches obligatoires de la checklist.");
-          return;
-        }
-        updateIntervention(job,{status:"completed",completed_at:new Date().toISOString()});
+      interventionButton(actions,"Terminer l'intervention","finish-action",async event => {
+        if (!requiredDone) { alert("Terminez d'abord toutes les tâches obligatoires de la checklist."); return; }
+        if (!confirm("Confirmer la fin ? ProPilot va créer et archiver le compte rendu PDF avant de verrouiller l'intervention.")) return;
+        const button=event.currentTarget;button.disabled=true;button.textContent="Création du rapport PDF...";
+        try{await createMissionReport({kind:"intervention",job});}
+        catch(err){alert("L'intervention reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent="Terminer l'intervention";return;}
+        await updateIntervention(job,{status:"completed",completed_at:new Date().toISOString()});
       });
     }
     if (!currentUserIsOperations && job.status !== "completed" && job.status !== "cancelled") {
@@ -3594,6 +3659,7 @@ function renderInterventions() {
     }
     card.appendChild(details);
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"intervention_id",parentId:job.id,category:"intervention",title:"Photos et pièces visuelles",canUpload:!currentUserIsOperations && job.status !== "completed"});
+    if (isCompleted) renderMissionReportDownload(card,{parentField:"intervention_id",parentId:job.id});
     interventionList.appendChild(card);
     });
     if (cancelledJobs.length) {
