@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.2 | Property Management System</title>
+<title>PROPILOT V2.2.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -568,6 +568,7 @@ main {
 .dot-booking {background:#4b83bd}
 .dot-cleaning {background:#c9ad76}
 .dot-intervention {background:#d17a63}
+.dot-checkin {background:#8b78b8}
 .calendar-grid {
   display:grid;
   grid-template-columns:repeat(7,minmax(0,1fr));
@@ -615,6 +616,7 @@ main {
 .event-booking {background:#e5eff9;color:#285d91}
 .event-cleaning {background:#f5edda;color:#80652f}
 .event-intervention {background:#f8e7e1;color:#9b4e39}
+.event-checkin {background:#eee9f7;color:#66528f}
 .event-more {
   font-size:9px;
   color:var(--muted);
@@ -924,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.3</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1733,6 +1735,7 @@ function eventLabel(event) {
     return event.kind === "arrival" ? "Arrivée" : "Départ";
   }
   if (event.type === "cleaning") return "Ménage";
+  if (event.type === "checkin") return "Check-in";
   return "Intervention";
 }
 
@@ -1742,7 +1745,7 @@ function eventTitle(event) {
       ? "Arrivée : " + (event.guest || "Réservation")
       : "Départ : " + (event.guest || "Réservation");
   }
-  return event.title || (event.type === "cleaning" ? "Ménage" : "Intervention");
+  return event.title || (event.type === "checkin" ? "Check-in" : event.type === "cleaning" ? "Ménage" : "Intervention");
 }
 
 function eventClass(event) {
@@ -1750,7 +1753,9 @@ function eventClass(event) {
     ? "event-booking"
     : event.type === "cleaning"
       ? "event-cleaning"
-      : "event-intervention";
+      : event.type === "checkin"
+        ? "event-checkin"
+        : "event-intervention";
 }
 
 function addCalendarEvent(event) {
@@ -1856,7 +1861,7 @@ async function loadCalendarEvents() {
       .gte("departure_date",start),
 
     db.from("cleaning_jobs")
-      .select("id,property_id,booking_id,title,cleaning_scope,scheduled_at,assigned_to,status,completed_at,created_by")
+      .select("id,property_id,booking_id,title,mission_type,checkin_notes,cleaning_scope,scheduled_at,assigned_to,status,completed_at,created_by")
       .gte("scheduled_at",start + "T00:00:00")
       .lt("scheduled_at",nextMonth + "T00:00:00"),
 
@@ -1926,10 +1931,12 @@ async function loadCalendarEvents() {
   if (cleaningResult.data) {
     cleaningResult.data.forEach(job => {
       addCalendarEvent({
-        type:"cleaning",
+        type:job.mission_type === "checkin" ? "checkin" : "cleaning",
         date:job.scheduled_at ? job.scheduled_at.slice(0,10) : null,
         property_id:job.property_id,
         title:job.title,
+        booking_id:job.booking_id,
+        note:job.checkin_notes,
         scope:job.cleaning_scope,
         status:job.status
       });
@@ -2181,7 +2188,8 @@ if (!currentUserIsOperations || currentUserIsAdmin) {
   [
     ["dot-booking","Réservations"],
     ["dot-cleaning","Ménages"],
-    ["dot-intervention","Interventions"]
+    ["dot-intervention","Interventions"],
+    ["dot-checkin","Check-in"]
   ].forEach(([className,label]) => {
     const item = document.createElement("div");
     item.className = "legend-item";
@@ -2325,6 +2333,7 @@ const cleaningTemplates = {
 };
 
 let cleaningProperties = [];
+let cleaningBookings = [];
 let cleaningJobs = [];
 let currentUserName = "Utilisateur";
 
@@ -2373,31 +2382,33 @@ async function loadCleaning() {
   panel.replaceChildren();
   addTextElement(panel,"p","Chargement des missions de ménage...","empty");
 
-  const [propertyResult,jobResult,profileResult] = await Promise.all([
+  const [propertyResult,jobResult,profileResult,bookingResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
     db.from("cleaning_jobs")
-      .select("id,property_id,title,cleaning_scope,scheduled_at,assigned_to,status,completed_at,checkout_notes,exceptional_cleaning_reason,exceptional_cleaning_notes,maintenance_notes")
+      .select("id,property_id,booking_id,title,mission_type,checkin_notes,cleaning_scope,scheduled_at,assigned_to,status,completed_at,checkout_notes,exceptional_cleaning_reason,exceptional_cleaning_notes,maintenance_notes")
       .order("scheduled_at",{ascending:false}),
     db.from("profiles")
       .select("full_name")
       .eq("id",currentUser.id)
-      .maybeSingle()
+      .maybeSingle(),
+    db.from("bookings").select("id,property_id,guest_label,arrival_date,arrival_time,departure_date,status").neq("status","cancelled").order("arrival_date",{ascending:true})
   ]);
 
   if (profileResult.data?.full_name) {
     currentUserName = profileResult.data.full_name;
   }
 
-  if (propertyResult.error || jobResult.error) {
+  if (propertyResult.error || jobResult.error || bookingResult.error) {
     panel.replaceChildren();
     addTextElement(panel,"p",
       "Impossible de charger les ménages : " +
-      (propertyResult.error?.message || jobResult.error?.message),
+      (propertyResult.error?.message || jobResult.error?.message || bookingResult.error?.message),
       "empty");
     return;
   }
 
   cleaningProperties = propertyResult.data || [];
+  cleaningBookings = bookingResult.data || [];
   cleaningJobs = jobResult.data || [];
   renderCleaning();
 }
@@ -2409,7 +2420,15 @@ function renderCleaning() {
   if (!currentUserIsOperations) {
   const form = document.createElement("form");
   form.className = "cleaning-form panel";
-  addTextElement(form,"h3","Nouvelle mission de ménage");
+  addTextElement(form,"h3","Nouvel ordre de mission");
+
+  const missionTypeLabel = document.createElement("label");
+  missionTypeLabel.textContent = "Type de prestation";
+  const missionTypeSelect = document.createElement("select");
+  missionTypeSelect.add(new Option("Ménage","cleaning"));
+  missionTypeSelect.add(new Option("Check-in","checkin"));
+  missionTypeLabel.appendChild(missionTypeSelect);
+  form.appendChild(missionTypeLabel);
 
   const propertyLabel = document.createElement("label");
   propertyLabel.textContent = "Logement";
@@ -2426,6 +2445,25 @@ function renderCleaning() {
 
   propertyLabel.appendChild(propertySelect);
   form.appendChild(propertyLabel);
+
+  const bookingLabel = document.createElement("label");
+  bookingLabel.textContent = "Réservation concernée";
+  const bookingSelect = document.createElement("select");
+  bookingSelect.add(new Option("Choisir une réservation",""));
+  bookingLabel.appendChild(bookingSelect);
+  form.appendChild(bookingLabel);
+  bookingLabel.hidden = true;
+  function refreshMissionBookings() {
+    const previous = bookingSelect.value;
+    bookingSelect.replaceChildren(new Option("Choisir une réservation",""));
+    cleaningBookings.filter(booking => booking.property_id === propertySelect.value).forEach(booking => {
+      const dateLabel = booking.arrival_date ? new Date(booking.arrival_date+"T00:00:00").toLocaleDateString("fr-FR") : "Date inconnue";
+      bookingSelect.add(new Option((booking.guest_label || "Voyageur")+" · arrivée "+dateLabel,booking.id));
+    });
+    if (previous && Array.from(bookingSelect.options).some(option => option.value === previous)) bookingSelect.value = previous;
+  }
+  refreshMissionBookings();
+  propertySelect.addEventListener("change",refreshMissionBookings);
 
   const scopeLabel = document.createElement("label");
   scopeLabel.textContent = "Type de logement";
@@ -2484,6 +2522,19 @@ function renderCleaning() {
   maintenanceLabel.appendChild(maintenanceNotes);
   form.appendChild(maintenanceLabel);
 
+  function updateMissionTypeFields() {
+    const isCheckin = missionTypeSelect.value === "checkin";
+    bookingLabel.hidden = !isCheckin;
+    bookingSelect.required = isCheckin;
+    scopeLabel.hidden = isCheckin;
+    exceptionalLabel.hidden = isCheckin;
+    exceptionalNotesLabel.hidden = isCheckin;
+    maintenanceLabel.hidden = isCheckin;
+    submit.textContent = isCheckin ? "Créer le check-in" : "Créer la mission";
+  }
+  missionTypeSelect.addEventListener("change",updateMissionTypeFields);
+  updateMissionTypeFields();
+
   const submit = addTextElement(form,"button","Créer la mission");
   submit.type = "submit";
   submit.className = "primary";
@@ -2503,14 +2554,23 @@ function renderCleaning() {
     submit.disabled = true;
     cleaningMessage("Création de la mission...");
 
+    const isCheckin = missionTypeSelect.value === "checkin";
+    if (isCheckin && !bookingSelect.value) {
+      cleaningMessage("Sélectionne la réservation concernée.",true);
+      submit.disabled = false;
+      return;
+    }
     const scope = scopeSelect.value;
+    const selectedBooking = cleaningBookings.find(booking => booking.id === bookingSelect.value);
 
     const {data:job,error:jobError} = await db
       .from("cleaning_jobs")
       .insert({
         property_id:propertySelect.value,
-        title:"Ménage " + scope,
-        cleaning_scope:scope === "Villa" ? "villa_full" : "chalet_only",
+        booking_id:isCheckin ? bookingSelect.value : null,
+        mission_type:isCheckin ? "checkin" : "cleaning",
+        title:isCheckin ? "Check-in · " + (selectedBooking?.guest_label || "Voyageur") : "Ménage " + scope,
+        cleaning_scope:isCheckin ? "custom" : (scope === "Villa" ? "villa_full" : "chalet_only"),
         scheduled_at:new Date(dateInput.value).toISOString(),
         exceptional_cleaning_reason:exceptionalReason.value || null,
         exceptional_cleaning_notes:exceptionalNotes.value.trim() || null,
@@ -2527,7 +2587,7 @@ function renderCleaning() {
       return;
     }
 
-    const tasks = cleaningTemplates[scope].map((task,index) => ({
+    const tasks = isCheckin ? [] : cleaningTemplates[scope].map((task,index) => ({
       job_id:job.id,
       category:task[0],
       label:task[1],
@@ -2536,9 +2596,9 @@ function renderCleaning() {
       sort_order:index + 1
     }));
 
-    const {error:taskError} = await db
+    const {error:taskError} = tasks.length ? await db
       .from("cleaning_tasks")
-      .insert(tasks);
+      .insert(tasks) : {error:null};
 
     if (taskError) {
       cleaningMessage(
@@ -2614,12 +2674,12 @@ function renderCleaning() {
       ? "Chalet"
       : "Villa";
 
-    addTextElement(card,"div",
+    if (job.mission_type !== "checkin") addTextElement(card,"div",
       "Checklist " + scopeLabel,
       "cleaning-meta");
-    if (job.exceptional_cleaning_reason) addTextElement(card,"div","Ménage exceptionnel : " + job.exceptional_cleaning_reason,"cleaning-meta");
-    if (job.exceptional_cleaning_notes) addTextElement(card,"div","Précisions ménage : " + job.exceptional_cleaning_notes,"cleaning-meta");
-    if (job.maintenance_notes) addTextElement(card,"div","Petite maintenance : " + job.maintenance_notes,"cleaning-meta");
+    if (job.mission_type !== "checkin" && job.exceptional_cleaning_reason) addTextElement(card,"div","Ménage exceptionnel : " + job.exceptional_cleaning_reason,"cleaning-meta");
+    if (job.mission_type !== "checkin" && job.exceptional_cleaning_notes) addTextElement(card,"div","Précisions ménage : " + job.exceptional_cleaning_notes,"cleaning-meta");
+    if (job.mission_type !== "checkin" && job.maintenance_notes) addTextElement(card,"div","Petite maintenance : " + job.maintenance_notes,"cleaning-meta");
 
     if (!isCompleted) {
       addTextElement(
@@ -2645,7 +2705,7 @@ function renderCleaning() {
       const finishButton = addTextElement(
         card,
         "button",
-        "Valider la fin du ménage · Terminer",
+        job.mission_type === "checkin" ? "Valider le check-in · Terminer" : "Valider la fin du ménage · Terminer",
         "status-action finish"
       );
       finishButton.type = "button";
@@ -2655,12 +2715,35 @@ function renderCleaning() {
     }
 
     const taskArea = document.createElement("div");
-    addTextElement(taskArea,"p","Chargement de la checklist...","empty");
     card.appendChild(taskArea);
     cleaningList.appendChild(card);
 
-    loadCleaningTasks(job,taskArea);
+    if (job.mission_type === "checkin") {
+      addTextElement(taskArea,"h5","Observations du check-in");
+      const checkinNotes = document.createElement("textarea");
+      checkinNotes.className = "media-notes";
+      checkinNotes.placeholder = "État du logement, équipements, propreté, anomalies constatées...";
+      checkinNotes.value = job.checkin_notes || "";
+      checkinNotes.readOnly = isCompleted;
+      taskArea.appendChild(checkinNotes);
+      if (!isCompleted) {
+        const saveCheckinNotes = addTextElement(taskArea,"button","Enregistrer les observations","media-save");
+        saveCheckinNotes.type = "button";
+        saveCheckinNotes.addEventListener("click",async () => {
+          saveCheckinNotes.disabled = true;
+          const {error} = await db.from("cleaning_jobs").update({checkin_notes:checkinNotes.value.trim() || null}).eq("id",job.id);
+          if (error) alert("Impossible d’enregistrer les observations : " + error.message);
+          else saveCheckinNotes.textContent = "Observations enregistrées";
+          saveCheckinNotes.disabled = false;
+        });
+      }
+      renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"checkin_mission",title:"Photos du check-in",canUpload:!isCompleted});
+    } else {
+      addTextElement(taskArea,"p","Chargement de la checklist...","empty");
+      loadCleaningTasks(job,taskArea);
+    }
 
+    if (job.mission_type !== "checkin") {
     const checkout = document.createElement("section");
     checkout.className = "media-section";
     addTextElement(checkout,"h5","Contrôle check-out · état du logement au départ");
@@ -2690,6 +2773,7 @@ function renderCleaning() {
     renderAttachmentSection(checkout,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_checkout",title:"Photos du check-out",canUpload:job.status !== "completed"});
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:job.status !== "completed"});
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:job.status !== "completed"});
+    }
     });
   };
   statusOptions.forEach(option => {
@@ -4156,7 +4240,7 @@ async function voiceConfirmAction() {
         status:"pending",created_by:currentUser.id
       }).select("id").single();
       if (error) throw error;
-      const tasks = cleaningTemplates[scope].map((task,index) => ({
+      const tasks = isCheckin ? [] : cleaningTemplates[scope].map((task,index) => ({
         job_id:job.id,category:task[0],label:task[1],is_required:true,is_completed:false,sort_order:index+1
       }));
       const {error:taskError} = await db.from("cleaning_tasks").insert(tasks);
