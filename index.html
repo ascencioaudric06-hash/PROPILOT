@@ -2471,19 +2471,23 @@ async function createMissionReport(o){
  const field=o.kind==="intervention"?"intervention_id":"cleaning_job_id",id=o.job.id;
  const {data:existing,error:checkError}=await db.from("property_attachments").select("id,storage_path").eq(field,id).eq("category","mission_report").limit(1).maybeSingle();
  if(checkError)throw new Error("Vérification du rapport impossible : "+checkError.message);if(existing)return existing;
- const [prop,tasks,photos,booking,profile]=await Promise.all([
+ const [prop,tasks,photos,booking,profile,freshJob]=await Promise.all([
   db.from("properties").select("name").eq("id",o.job.property_id).maybeSingle(),
   o.kind==="intervention"?db.from("intervention_tasks").select("label,is_required,is_completed,sort_order").eq("intervention_id",id).order("sort_order"):db.from("cleaning_tasks").select("label,is_required,is_completed,sort_order").eq("job_id",id).order("sort_order"),
   o.kind==="intervention"?db.from("property_attachments").select("storage_path,category,created_at").eq("intervention_id",id).eq("category","intervention").order("created_at"):
    o.kind==="checkin"?db.from("property_attachments").select("storage_path,category,created_at").eq("booking_id",o.job.booking_id).eq("category","checkin").order("created_at"):
    db.from("property_attachments").select("storage_path,category,created_at").eq("cleaning_job_id",id).in("category",["cleaning_before","cleaning_after","cleaning_checkout"]).order("created_at"),
   o.job.booking_id?db.from("bookings").select("guest_label,arrival_date,arrival_time,departure_date").eq("id",o.job.booking_id).maybeSingle():Promise.resolve({data:null,error:null}),
-  db.from("profiles").select("full_name").eq("id",currentUser.id).maybeSingle()
+  db.from("profiles").select("full_name").eq("id",currentUser.id).maybeSingle(),
+  o.kind==="intervention"
+   ? db.from("interventions").select("id,property_id,title,category,description,priority,cost,notes,scheduled_at,completed_at").eq("id",id).maybeSingle()
+   : db.from("cleaning_jobs").select("id,property_id,booking_id,title,mission_type,checkin_notes,cleaning_scope,scheduled_at,checkout_notes,exceptional_cleaning_reason,exceptional_cleaning_notes,maintenance_notes,completed_at").eq("id",id).maybeSingle()
  ]);
- const errs=[prop,tasks,photos,booking,profile].filter(x=>x.error);if(errs.length)throw new Error(errs.map(x=>x.error.message).join(" · "));
+ const errs=[prop,tasks,photos,booking,profile,freshJob].filter(x=>x.error);if(errs.length)throw new Error(errs.map(x=>x.error.message).join(" · "));
  if(profile.data?.full_name)currentUserName=profile.data.full_name;
+ const reportJob=freshJob.data||o.job;
  const labels={cleaning_before:"Avant ménage",cleaning_after:"Après ménage",cleaning_checkout:"Contrôle check-out",checkin:"Check-in",intervention:"Intervention"};
- const blob=await buildMissionPdf({...o,propertyName:prop.data?.name, tasks:tasks.data||[],photos:(photos.data||[]).map(p=>({...p,label:labels[p.category]||"Photo"})),booking:booking.data});
+ const blob=await buildMissionPdf({...o,job:reportJob,propertyName:prop.data?.name,tasks:tasks.data||[],photos:(photos.data||[]).map(p=>({...p,label:labels[p.category]||"Photo"})),booking:booking.data});
  const rid=window.crypto?.randomUUID?window.crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
  const path=o.job.property_id+"/"+(o.kind==="intervention"?"intervention":"cleaning_job")+"/"+id+"/mission_report/"+rid+".pdf";
  const {error:uploadError}=await db.storage.from("propilot-private").upload(path,blob,{contentType:"application/pdf",upsert:false});
