@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.7 | Property Management System</title>
+<title>PROPILOT V2.2.8 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -926,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.8</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1790,7 +1790,7 @@ function appendCalendarEventDetails(item,event) {
   addTextElement(item,"small","Date : " + formatDate(event.date));
   if (event.time) addTextElement(item,"small","Heure : " + event.time.slice(0,5));
   if (event.guest) addTextElement(item,"small","Voyageur : " + event.guest);
-  if (event.scope) {
+  if (event.scope && event.type === "cleaning") {
     const scopeLabel = event.scope === "villa_full"
       ? "Villa"
       : event.scope === "chalet_only"
@@ -1802,7 +1802,7 @@ function appendCalendarEventDetails(item,event) {
   if (event.description) addTextElement(item,"small","Description : " + event.description);
   if (event.note) addTextElement(item,"small","Note : " + event.note);
   if (event.status) {
-    const statusText = event.type === "cleaning" ? cleaningStatusLabel(event.status) : event.status;
+    const statusText = (event.type === "cleaning" || event.type === "checkin") ? cleaningStatusLabel(event.status) : event.status;
     addTextElement(item,"span",statusText,"status-label");
   }
 }
