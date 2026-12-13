@@ -974,7 +974,7 @@ button { touch-action:manipulation; }
           <span class="module-icon">✧</span><span class="module-arrow">↗</span>
           <strong>Ménages</strong><small>Ordres de ménage et checklist</small>
         </button>
-        <button class="module module-checkin" data-module="checkin">
+        <button class="module module-checkin hidden" id="checkinModuleButton" data-module="checkin">
           <span class="module-icon">🔑</span><span class="module-arrow">↗</span>
           <strong>Check-in</strong><small>Accueil et contrôle des arrivées</small>
         </button>
@@ -1303,6 +1303,12 @@ async function openApp(user) {
     memberships.some(item => item.role === "operations");
   currentUserIsOwner = !currentUserIsAdmin &&
     memberships.some(item => item.role === "owner");
+  const checkinModuleButton = $("checkinModuleButton");
+  if (checkinModuleButton) {
+    checkinModuleButton.classList.toggle("hidden",!(
+      currentUserIsAdmin || currentUserIsOperations || currentUserIsOwner
+    ));
+  }
 
   const modeButton = $("modeToggleButton");
   modeButton.classList.toggle("hidden",!currentUserHasAdmin);
@@ -2382,6 +2388,12 @@ async function updateCleaningStatus(job,status,button) {
 
 async function loadCleaning(missionType = "cleaning") {
   const isCheckinModule = missionType === "checkin";
+  if (isCheckinModule && !(
+    currentUserIsAdmin || currentUserIsOperations || currentUserIsOwner
+  )) {
+    showDashboardHome();
+    return;
+  }
   activeModule = isCheckinModule ? "checkin" : "cleaning";
   showModulePage();
   $("contentTitle").textContent = isCheckinModule ? "Check-in" : "Ménages";
@@ -2425,7 +2437,7 @@ function renderCleaning(missionType = "cleaning") {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  if (!currentUserIsOperations) {
+  if (isCheckinModule ? currentUserIsOwner : !currentUserIsOperations) {
   const form = document.createElement("form");
   form.className = "cleaning-form panel";
   addTextElement(form,"h3",isCheckinModule ? "Nouveau check-in" : "Nouvel ordre de ménage");
@@ -2536,7 +2548,7 @@ function renderCleaning(missionType = "cleaning") {
     const isCheckin = isCheckinModule;
     bookingLabel.hidden = !isCheckin;
     bookingSelect.required = isCheckin;
-    scopeLabel.hidden = isCheckin;
+    scopeLabel.hidden = false;
     exceptionalLabel.hidden = isCheckin;
     exceptionalNotesLabel.hidden = isCheckin;
     maintenanceLabel.hidden = isCheckin;
@@ -2578,7 +2590,7 @@ function renderCleaning(missionType = "cleaning") {
         booking_id:isCheckin ? bookingSelect.value : null,
         mission_type:isCheckin ? "checkin" : "cleaning",
         title:isCheckin ? "Check-in · " + (selectedBooking?.guest_label || "Voyageur") : "Ménage " + scope,
-        cleaning_scope:isCheckin ? "custom" : (scope === "Villa" ? "villa_full" : "chalet_only"),
+        cleaning_scope:scope === "Villa" ? "villa_full" : "chalet_only",
         scheduled_at:new Date(dateInput.value).toISOString(),
         exceptional_cleaning_reason:isCheckin ? null : (exceptionalReason.value || null),
         exceptional_cleaning_notes:isCheckin ? null : (exceptionalNotes.value.trim() || null),
@@ -2595,7 +2607,27 @@ function renderCleaning(missionType = "cleaning") {
       return;
     }
 
-    const tasks = isCheckin ? [] : cleaningTemplates[scope].map((task,index) => ({
+    const checkinTemplates = {
+      Chalet: [
+        ["Contrôle","Vérifier la propreté générale du logement"],
+        ["Contrôle","Vérifier les vitres"],
+        ["Extérieurs","Passer le souffleur sur l'entrée et les abords du chalet"],
+        ["Ambiance","Allumer les bougies"],
+        ["Ambiance","Allumer les lumières d'ambiance"],
+        ["Ambiance","Allumer les lumières extérieures du chalet"]
+      ],
+      Villa: [
+        ["Contrôle","Vérifier la propreté générale de la villa"],
+        ["Contrôle","Vérifier la propreté intérieure du chalet"],
+        ["Contrôle","Vérifier les vitres de la villa et du chalet"],
+        ["Extérieurs","Passer le souffleur sur tous les espaces extérieurs de la résidence"],
+        ["Extérieurs","Vérifier l'entrée et les abords du chalet"],
+        ["Ambiance","Allumer les bougies"],
+        ["Ambiance","Allumer les lumières d'ambiance"],
+        ["Ambiance","Allumer les lumières extérieures du chalet"]
+      ]
+    };
+    const tasks = (isCheckin ? checkinTemplates[scope] : cleaningTemplates[scope]).map((task,index) => ({
       job_id:job.id,
       category:task[0],
       label:task[1],
@@ -2732,6 +2764,8 @@ function renderCleaning(missionType = "cleaning") {
     cleaningList.appendChild(card);
 
     if (job.mission_type === "checkin") {
+      addTextElement(taskArea,"h5","Checklist du check-in");
+      loadCleaningTasks(job,taskArea);
       addTextElement(taskArea,"h5","Observations du check-in");
       const checkinNotes = document.createElement("textarea");
       checkinNotes.className = "media-notes";
