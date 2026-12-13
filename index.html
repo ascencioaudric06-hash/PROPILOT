@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.4 | Property Management System</title>
+<title>PROPILOT V2.2.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -926,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.4</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.5</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1933,6 +1933,7 @@ async function loadCalendarEvents() {
       addCalendarEvent({
         type:job.mission_type === "checkin" ? "checkin" : "cleaning",
         date:job.scheduled_at ? job.scheduled_at.slice(0,10) : null,
+        time:job.scheduled_at ? job.scheduled_at.slice(11,16) : null,
         property_id:job.property_id,
         title:job.title,
         booking_id:job.booking_id,
@@ -2488,6 +2489,12 @@ function renderCleaning() {
   dateInput.value = new Date(
     Date.now() - new Date().getTimezoneOffset() * 60000
   ).toISOString().slice(0,16);
+  bookingSelect.addEventListener("change",() => {
+    const booking = cleaningBookings.find(item => item.id === bookingSelect.value);
+    if (missionTypeSelect.value === "checkin" && booking?.arrival_date) {
+      dateInput.value = booking.arrival_date + "T" + (booking.arrival_time || "16:00").slice(0,5);
+    }
+  });
 
   dateLabel.appendChild(dateInput);
   form.appendChild(dateLabel);
@@ -2737,7 +2744,7 @@ function renderCleaning() {
           saveCheckinNotes.disabled = false;
         });
       }
-      renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"checkin_mission",title:"Photos du check-in",canUpload:!isCompleted});
+      renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isCompleted});
     } else {
       addTextElement(taskArea,"p","Chargement de la checklist...","empty");
       loadCleaningTasks(job,taskArea);
