@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.4 | Property Management System</title>
+<title>PROPILOT V2.5 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -433,6 +433,59 @@ main {
 .finance-stats .intervention-stat small {
   font-size:10px;
   line-height:1.3;
+}
+
+.finance-property-group {
+  margin:10px 0;
+  padding:13px;
+}
+.finance-property-group > summary,
+.finance-service-group > summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  cursor:pointer;
+  list-style:none;
+}
+.finance-property-group > summary::-webkit-details-marker,
+.finance-service-group > summary::-webkit-details-marker {
+  display:none;
+}
+.finance-group-heading {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-width:0;
+}
+.finance-group-heading strong {
+  overflow-wrap:anywhere;
+}
+.finance-group-amount {
+  flex-shrink:0;
+  font-weight:800;
+  color:var(--green);
+}
+.finance-service-group {
+  margin-top:12px;
+  padding:11px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface);
+}
+.finance-entry {
+  margin-top:10px;
+  padding:11px;
+  border-radius:10px;
+  background:var(--card);
+  border:1px solid var(--line);
+}
+.finance-entry-top {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  margin-bottom:7px;
 }
 
 .intervention-form {margin-top:0}
@@ -926,7 +979,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -4081,63 +4134,138 @@ async function loadFinance() {
     return;
   }
 
+  const propertyGroups = new Map();
   entries.forEach(entry => {
-    const card = document.createElement("section");
-    card.className = "cleaning-card";
-    card.id = "notification-" + entry.id;
-    addTextElement(card,"h4",entry.title || "Prestation");
     const property = properties.find(item => item.id === entry.property_id);
-    addTextElement(card,"div",property?.name || "Logement","cleaning-meta");
-    if (isSharedAccount || isPropertyOwner) {
-      addTextElement(card,"div","Réalisée par : " + personName(entry.performed_by),"cleaning-meta");
-    }
-    addTextElement(card,"div",new Date(entry.performed_at).toLocaleDateString("fr-FR"),"cleaning-meta");
-    if (entry.description) addTextElement(card,"p",entry.description,"intervention-description");
-    addTextElement(card,"strong",rateMoney(entry.total_amount));
-    const paymentLabel = entry.payment_status === "paid"
-      ? "Réglé"
-      : entry.payment_status === "reported"
-        ? "Virement signalé · vérification en attente"
-        : "À régler";
-    addTextElement(card,"span",paymentLabel,
-      "cleaning-status " + (entry.payment_status === "paid" ? "status-completed" : "status-progress"));
-    if ((isPropertyOwner || currentUserIsAdmin) && entry.payment_status === "unpaid") {
-      const selectLabel = document.createElement("label");
-      selectLabel.className = "payment-report-select";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.addEventListener("change",() => {
-        if (checkbox.checked) selectedPaymentIds.add(entry.id);
-        else selectedPaymentIds.delete(entry.id);
-        panel._refreshPaymentReportButton?.();
+    const propertyKey = entry.property_id || "no-property";
+    if (!propertyGroups.has(propertyKey)) {
+      propertyGroups.set(propertyKey,{
+        name:property?.name || "Hébergement non renseigné",
+        entries:[]
       });
-      selectLabel.appendChild(checkbox);
-      selectLabel.appendChild(document.createTextNode(" J'ai effectué ce virement"));
-      card.appendChild(selectLabel);
     }
-    if ((currentUserIsAdmin || isSharedAccount) && entry.payment_status === "reported") {
-      const confirmButton = document.createElement("button");
-      confirmButton.type = "button";
-      confirmButton.className = "primary";
-      confirmButton.textContent = "Confirmer le virement reçu";
-      confirmButton.addEventListener("click",async () => {
-        confirmButton.disabled = true;
-        confirmButton.textContent = "Confirmation…";
-        const {error} = await db.from("service_entries")
-          .update({payment_status:"paid",paid_at:new Date().toISOString()})
-          .eq("id",entry.id)
-          .eq("payment_status","reported");
-        if (error) {
-          interventionMessage(card,"Impossible de confirmer le règlement : " + error.message,true);
-          confirmButton.disabled = false;
-          confirmButton.textContent = "Confirmer le virement reçu";
-          return;
+    propertyGroups.get(propertyKey).entries.push(entry);
+  });
+
+  propertyGroups.forEach(propertyGroup => {
+    const propertyEntries = propertyGroup.entries;
+    const propertyTotal = propertyEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+    const propertyDue = propertyEntries
+      .filter(entry => entry.payment_status !== "paid")
+      .reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+    const propertyCard = document.createElement("details");
+    propertyCard.className = "cleaning-card finance-property-group";
+    const propertySummary = document.createElement("summary");
+    const propertyHeading = document.createElement("div");
+    propertyHeading.className = "finance-group-heading";
+    const propertyName = document.createElement("strong");
+    propertyName.textContent = propertyGroup.name;
+    const propertyMeta = document.createElement("span");
+    propertyMeta.className = "cleaning-meta";
+    propertyMeta.textContent = propertyEntries.length + " prestation(s)";
+    propertyHeading.append(propertyName,propertyMeta);
+    const propertyAmount = document.createElement("div");
+    propertyAmount.className = "finance-group-amount";
+    propertyAmount.textContent = rateMoney(propertyTotal);
+    propertySummary.append(propertyHeading,propertyAmount);
+    propertyCard.appendChild(propertySummary);
+    if (propertyDue > 0) {
+      addTextElement(propertyCard,"div","Dont " + rateMoney(propertyDue) + " à régler","cleaning-meta");
+    }
+
+    const serviceGroups = new Map();
+    propertyEntries.forEach(entry => {
+      const serviceName = entry.title || "Prestation";
+      if (!serviceGroups.has(serviceName)) serviceGroups.set(serviceName,[]);
+      serviceGroups.get(serviceName).push(entry);
+    });
+
+    serviceGroups.forEach((serviceEntries,serviceName) => {
+      const serviceTotal = serviceEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+      const serviceDue = serviceEntries
+        .filter(entry => entry.payment_status !== "paid")
+        .reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+      const serviceDetails = document.createElement("details");
+      serviceDetails.className = "finance-service-group";
+      const serviceSummary = document.createElement("summary");
+      const serviceHeading = document.createElement("div");
+      serviceHeading.className = "finance-group-heading";
+      const serviceTitle = document.createElement("strong");
+      serviceTitle.textContent = serviceName;
+      const serviceMeta = document.createElement("span");
+      serviceMeta.className = "cleaning-meta";
+      serviceMeta.textContent = serviceEntries.length + (serviceEntries.length > 1 ? " passages" : " prestation");
+      serviceHeading.append(serviceTitle,serviceMeta);
+      const serviceAmount = document.createElement("div");
+      serviceAmount.className = "finance-group-amount";
+      serviceAmount.textContent = rateMoney(serviceTotal);
+      serviceSummary.append(serviceHeading,serviceAmount);
+      serviceDetails.appendChild(serviceSummary);
+      if (serviceDue > 0) {
+        addTextElement(serviceDetails,"div","Dont " + rateMoney(serviceDue) + " à régler","cleaning-meta");
+      }
+
+      serviceEntries.forEach(entry => {
+        const card = document.createElement("section");
+        card.className = "finance-entry";
+        card.id = "notification-" + entry.id;
+        const entryTop = document.createElement("div");
+        entryTop.className = "finance-entry-top";
+        addTextElement(entryTop,"strong",rateMoney(entry.total_amount));
+        addTextElement(entryTop,"span",new Date(entry.performed_at).toLocaleDateString("fr-FR"),"cleaning-meta");
+        card.appendChild(entryTop);
+        if (isSharedAccount || isPropertyOwner) {
+          addTextElement(card,"div","Réalisée par : " + personName(entry.performed_by),"cleaning-meta");
         }
-        loadFinance();
+        if (entry.description) addTextElement(card,"p",entry.description,"intervention-description");
+        const paymentLabel = entry.payment_status === "paid"
+          ? "Réglé"
+          : entry.payment_status === "reported"
+            ? "Virement signalé · vérification en attente"
+            : "À régler";
+        addTextElement(card,"span",paymentLabel,
+          "cleaning-status " + (entry.payment_status === "paid" ? "status-completed" : "status-progress"));
+        if ((isPropertyOwner || currentUserIsAdmin) && entry.payment_status === "unpaid") {
+          const selectLabel = document.createElement("label");
+          selectLabel.className = "payment-report-select";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.addEventListener("change",() => {
+            if (checkbox.checked) selectedPaymentIds.add(entry.id);
+            else selectedPaymentIds.delete(entry.id);
+            panel._refreshPaymentReportButton?.();
+          });
+          selectLabel.appendChild(checkbox);
+          selectLabel.appendChild(document.createTextNode(" J'ai effectué ce virement"));
+          card.appendChild(selectLabel);
+        }
+        if ((currentUserIsAdmin || isSharedAccount) && entry.payment_status === "reported") {
+          const confirmButton = document.createElement("button");
+          confirmButton.type = "button";
+          confirmButton.className = "primary";
+          confirmButton.textContent = "Confirmer le virement reçu";
+          confirmButton.addEventListener("click",async () => {
+            confirmButton.disabled = true;
+            confirmButton.textContent = "Confirmation…";
+            const {error} = await db.from("service_entries")
+              .update({payment_status:"paid",paid_at:new Date().toISOString()})
+              .eq("id",entry.id)
+              .eq("payment_status","reported");
+            if (error) {
+              interventionMessage(card,"Impossible de confirmer le règlement : " + error.message,true);
+              confirmButton.disabled = false;
+              confirmButton.textContent = "Confirmer le virement reçu";
+              return;
+            }
+            loadFinance();
+          });
+          card.appendChild(confirmButton);
+        }
+        serviceDetails.appendChild(card);
       });
-      card.appendChild(confirmButton);
-    }
-    panel.appendChild(card);
+      propertyCard.appendChild(serviceDetails);
+    });
+    panel.appendChild(propertyCard);
   });
 }
 
