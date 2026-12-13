@@ -3983,13 +3983,14 @@ async function loadFinance() {
   const unpaid = entries.filter(entry => entry.payment_status !== "paid");
   const totalDue = unpaid.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
   const totalAmount = entries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+  const totalPrestations = entries.reduce((sum,entry) => sum + Number(entry.quantity || 1),0);
   const summary = document.createElement("div");
   summary.className = "intervention-stats finance-stats";
   const summaryItems = isSharedAccount
-    ? [[rateMoney(totalAmount),"Total commun"],[rateMoney(totalDue),"À régler"],[String(entries.length),"Prestations"]]
+    ? [[rateMoney(totalAmount),"Total commun"],[rateMoney(totalDue),"À régler"],[String(totalPrestations),"Prestations"]]
     : isPropertyOwner
-      ? [[rateMoney(totalAmount),"Total prestations"],[rateMoney(totalDue),"Reste à régler"],[String(entries.length),"Prestations"]]
-      : [[rateMoney(totalAmount),"Mon total"],[rateMoney(totalDue),"À régler"],[String(entries.length),"Prestations"]];
+      ? [[rateMoney(totalAmount),"Total prestations"],[rateMoney(totalDue),"Reste à régler"],[String(totalPrestations),"Prestations"]]
+      : [[rateMoney(totalAmount),"Mon total"],[rateMoney(totalDue),"À régler"],[String(totalPrestations),"Prestations"]];
   summaryItems.forEach(([value,label]) => {
     const item = document.createElement("div");
     item.className = "intervention-stat";
