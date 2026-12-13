@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.3.2 | Property Management System</title>
+<title>PROPILOT V2.3.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -979,7 +979,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.3</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2419,6 +2419,23 @@ function cleaningStatusClass(status) {
 async function updateCleaningStatus(job,status,button) {
   if (!job || !["in_progress","completed"].includes(status)) return;
 
+  if (status === "completed") {
+    const {data:tasks,error:tasksError} = await db
+      .from("cleaning_tasks")
+      .select("is_required,is_completed")
+      .eq("job_id",job.id);
+    if (tasksError) {
+      alert("Impossible de vérifier la checklist avant la clôture : " + tasksError.message);
+      return;
+    }
+    const remaining = (tasks || []).filter(task => task.is_required && !task.is_completed).length;
+    if (remaining > 0) {
+      alert("La mission ne peut pas être terminée : il reste " + remaining + " tâche(s) obligatoire(s) à cocher dans la checklist.");
+      return;
+    }
+    if (!confirm("Confirmer la fin de cette mission ? Elle sera verrouillée après validation.")) return;
+  }
+
   const originalText = button.textContent;
   button.disabled = true;
   button.textContent = "Enregistrement...";
@@ -2788,6 +2805,7 @@ function renderCleaning(missionType = "cleaning") {
       );
     }
 
+    let finishButton = null;
     if ((job.mission_type !== "checkin" || currentUserIsOperations || currentUserIsAdmin) && job.status === "pending") {
       const startButton = addTextElement(
         card,
@@ -2800,13 +2818,10 @@ function renderCleaning(missionType = "cleaning") {
         updateCleaningStatus(job,"in_progress",startButton);
       });
     } else if ((job.mission_type !== "checkin" || currentUserIsOperations || currentUserIsAdmin) && job.status === "in_progress") {
-      const finishButton = addTextElement(
-        card,
-        "button",
-        job.mission_type === "checkin" ? "Valider le check-in · Terminer" : "Valider la fin du ménage · Terminer",
-        "status-action finish"
-      );
+      finishButton = document.createElement("button");
       finishButton.type = "button";
+      finishButton.className = "status-action finish";
+      finishButton.textContent = job.mission_type === "checkin" ? "Valider le check-in · Terminer" : "Valider la fin du ménage · Terminer";
       finishButton.addEventListener("click",() => {
         updateCleaningStatus(job,"completed",finishButton);
       });
@@ -2877,6 +2892,7 @@ function renderCleaning(missionType = "cleaning") {
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_before",title:"Photos avant ménage",canUpload:job.status !== "completed"});
     renderAttachmentSection(card,{propertyId:job.property_id,parentField:"cleaning_job_id",parentId:job.id,category:"cleaning_after",title:"Photos après ménage",canUpload:job.status !== "completed"});
     }
+    if (finishButton) card.appendChild(finishButton);
     });
   };
   statusOptions.forEach(option => {
