@@ -2377,7 +2377,7 @@ async function updateCleaningStatus(job,status,button) {
   }
 
   selectedCleaningStatus = status;
-  await loadCleaning();
+  await loadCleaning(job.mission_type || "cleaning");
 }
 
 async function loadCleaning(missionType = "cleaning") {
