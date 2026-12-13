@@ -2141,7 +2141,7 @@ function renderCalendar() {
   });
 
   panel.appendChild(toolbar);
-if (!currentUserIsOperations) {
+if (!currentUserIsOperations || currentUserIsAdmin) {
   const addBookingButton = document.createElement("button");
   addBookingButton.textContent = "+ Ajouter une réservation";
   addBookingButton.className = "primary-button";
