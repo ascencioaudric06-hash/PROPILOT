@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.8 | Property Management System</title>
+<title>PROPILOT V2.2.9 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -926,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.8</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.9</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -957,7 +957,7 @@ button { touch-action:manipulation; }
           <span class="dashboard-kicker">VOTRE QUOTIDIEN</span>
           <h3 class="section-title">Tout votre espace, au même endroit</h3>
         </div>
-        <span class="dashboard-count">06 ESPACES</span>
+        <span class="dashboard-count">07 ESPACES</span>
       </div>
       <p class="dashboard-caption">Choisissez une rubrique pour accéder à vos outils de gestion.</p>
 
@@ -972,7 +972,11 @@ button { touch-action:manipulation; }
         </button>
         <button class="module module-cleaning" data-module="cleaning">
           <span class="module-icon">✧</span><span class="module-arrow">↗</span>
-          <strong>Ménages</strong><small>Préparation et suivi des séjours</small>
+          <strong>Ménages</strong><small>Ordres de ménage et checklist</small>
+        </button>
+        <button class="module module-checkin" data-module="checkin">
+          <span class="module-icon">🔑</span><span class="module-arrow">↗</span>
+          <strong>Check-in</strong><small>Accueil et contrôle des arrivées</small>
         </button>
         <button class="module module-interventions" data-module="interventions">
           <span class="module-icon">⚒</span><span class="module-arrow">↗</span>
@@ -1162,7 +1166,8 @@ $("forgotPassword").addEventListener("click", async () => {
 
 function refreshActiveModule() {
   if (!currentUser) return;
-  if (activeModule === "cleaning") return loadCleaning();
+  if (activeModule === "cleaning") return loadCleaning("cleaning");
+  if (activeModule === "checkin") return loadCleaning("checkin");
   if (activeModule === "interventions") return loadInterventions();
   if (activeModule === "calendar") return loadCalendarEvents();
   if (activeModule === "properties") return showProperties();
@@ -2375,13 +2380,14 @@ async function updateCleaningStatus(job,status,button) {
   await loadCleaning();
 }
 
-async function loadCleaning() {
-  activeModule = "cleaning";
+async function loadCleaning(missionType = "cleaning") {
+  const isCheckinModule = missionType === "checkin";
+  activeModule = isCheckinModule ? "checkin" : "cleaning";
   showModulePage();
-  $("contentTitle").textContent = "Ménages et check-in";
+  $("contentTitle").textContent = isCheckinModule ? "Check-in" : "Ménages";
   const panel = $("contentPanel");
   panel.replaceChildren();
-  addTextElement(panel,"p","Chargement des missions de ménage...","empty");
+  addTextElement(panel,"p",isCheckinModule ? "Chargement des check-in..." : "Chargement des missions de ménage...","empty");
 
   const [propertyResult,jobResult,profileResult,bookingResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
@@ -2411,25 +2417,22 @@ async function loadCleaning() {
   cleaningProperties = propertyResult.data || [];
   cleaningBookings = bookingResult.data || [];
   cleaningJobs = jobResult.data || [];
-  renderCleaning();
+  renderCleaning(missionType);
 }
 
-function renderCleaning() {
+function renderCleaning(missionType = "cleaning") {
+  const isCheckinModule = missionType === "checkin";
   const panel = $("contentPanel");
   panel.replaceChildren();
 
   if (!currentUserIsOperations) {
   const form = document.createElement("form");
   form.className = "cleaning-form panel";
-  addTextElement(form,"h3","Nouvel ordre de mission");
+  addTextElement(form,"h3",isCheckinModule ? "Nouveau check-in" : "Nouvel ordre de ménage");
 
-  const missionTypeLabel = document.createElement("label");
-  missionTypeLabel.textContent = "Type de prestation";
-  const missionTypeSelect = document.createElement("select");
-  missionTypeSelect.add(new Option("Ménage","cleaning"));
-  missionTypeSelect.add(new Option("Check-in","checkin"));
-  missionTypeLabel.appendChild(missionTypeSelect);
-  form.appendChild(missionTypeLabel);
+  // Le type est fixé par la rubrique ouverte : les deux missions sont indépendantes.
+  const missionTypeSelect = document.createElement("input");
+  missionTypeSelect.value = missionType;
 
   const propertyLabel = document.createElement("label");
   propertyLabel.textContent = "Logement";
@@ -2530,7 +2533,7 @@ function renderCleaning() {
   form.appendChild(maintenanceLabel);
 
   function updateMissionTypeFields() {
-    const isCheckin = missionTypeSelect.value === "checkin";
+    const isCheckin = isCheckinModule;
     bookingLabel.hidden = !isCheckin;
     bookingSelect.required = isCheckin;
     scopeLabel.hidden = isCheckin;
@@ -2539,9 +2542,7 @@ function renderCleaning() {
     maintenanceLabel.hidden = isCheckin;
     submit.textContent = isCheckin ? "Créer le check-in" : "Créer la mission";
   }
-  missionTypeSelect.addEventListener("change",updateMissionTypeFields);
-
-  const submit = addTextElement(form,"button","Créer la mission");
+  const submit = addTextElement(form,"button",isCheckinModule ? "Créer le check-in" : "Créer le ménage");
   submit.type = "submit";
   submit.className = "primary";
   submit.style.width = "auto";
@@ -2561,7 +2562,7 @@ function renderCleaning() {
     submit.disabled = true;
     cleaningMessage("Création de la mission...");
 
-    const isCheckin = missionTypeSelect.value === "checkin";
+    const isCheckin = isCheckinModule;
     if (isCheckin && !bookingSelect.value) {
       cleaningMessage("Sélectionne la réservation concernée.",true);
       submit.disabled = false;
@@ -2635,7 +2636,10 @@ function renderCleaning() {
   ];
   const renderCleaningList = () => {
     cleaningList.replaceChildren();
-    const filteredJobs = cleaningJobs.filter(job => job.status === selectedCleaningStatus);
+    const filteredJobs = cleaningJobs.filter(job =>
+      job.status === selectedCleaningStatus &&
+      (job.mission_type || "cleaning") === missionType
+    );
     statusOptions.forEach(option => {
       const button = cleaningStatusTabs.querySelector('[data-cleaning-status="' + option.value + '"]');
       if (button) {
@@ -2644,7 +2648,9 @@ function renderCleaning() {
       }
     });
     if (!filteredJobs.length) {
-      const emptyLabels = {pending:"Aucun ordre de mission à faire.",in_progress:"Aucun ordre de mission en cours.",completed:"Aucun ordre de mission terminé."};
+      const emptyLabels = isCheckinModule
+        ? {pending:"Aucun check-in à faire.",in_progress:"Aucun check-in en cours.",completed:"Aucun check-in terminé."}
+        : {pending:"Aucun ménage à faire.",in_progress:"Aucun ménage en cours.",completed:"Aucun ménage terminé."};
       addTextElement(cleaningList,"p",emptyLabels[selectedCleaningStatus],"empty");
       return;
     }
@@ -4301,7 +4307,10 @@ function showModule(module) {
     return;
   }
   if (module === "cleaning") {
-    return loadCleaning();
+    return loadCleaning("cleaning");
+  }
+  if (module === "checkin") {
+    return loadCleaning("checkin");
   }
   if (module === "interventions") {
     return loadInterventions();
