@@ -2624,7 +2624,7 @@ function renderCleaning(missionType = "cleaning") {
   panel.appendChild(form);
   }
 
-  addTextElement(panel,"h3","Ordres de mission","section-title");
+  addTextElement(panel,"h3",isCheckinModule ? "Ordres de check-in" : "Ordres de ménage","section-title");
 
   const cleaningStatusTabs = document.createElement("div");
   cleaningStatusTabs.className = "cleaning-status-tabs";
