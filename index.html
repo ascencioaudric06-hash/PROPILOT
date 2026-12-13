@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.3 | Property Management System</title>
+<title>PROPILOT V2.2.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -926,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.4</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2616,7 +2616,7 @@ function renderCleaning() {
   panel.appendChild(form);
   }
 
-  addTextElement(panel,"h3","Missions de ménage","section-title");
+  addTextElement(panel,"h3","Ordres de mission","section-title");
 
   const cleaningStatusTabs = document.createElement("div");
   cleaningStatusTabs.className = "cleaning-status-tabs";
@@ -4240,7 +4240,7 @@ async function voiceConfirmAction() {
         status:"pending",created_by:currentUser.id
       }).select("id").single();
       if (error) throw error;
-      const tasks = isCheckin ? [] : cleaningTemplates[scope].map((task,index) => ({
+      const tasks = cleaningTemplates[scope].map((task,index) => ({
         job_id:job.id,category:task[0],label:task[1],is_required:true,is_completed:false,sort_order:index+1
       }));
       const {error:taskError} = await db.from("cleaning_tasks").insert(tasks);
