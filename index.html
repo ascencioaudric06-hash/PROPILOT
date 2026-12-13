@@ -3530,7 +3530,8 @@ function renderInterventions() {
         const button=event.currentTarget;button.disabled=true;button.textContent="Création du rapport PDF...";
         try{await createMissionReport({kind:"intervention",job});}
         catch(err){alert("L'intervention reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent="Terminer l'intervention";return;}
-        await updateIntervention(job,{status:"completed",completed_at:new Date().toISOString()});
+        const saved=await updateIntervention(job,{status:"completed",completed_at:new Date().toISOString()});
+        if(!saved){button.disabled=false;button.textContent="Terminer l'intervention";}
       });
     }
     if (!currentUserIsOperations && job.status !== "completed" && job.status !== "cancelled") {
@@ -3710,16 +3711,17 @@ async function updateInterventionPrice(job,amount,nextStatus) {
 async function updateIntervention(job,patch) {
   if (job.status === "completed") {
     alert("Cette intervention est terminée et verrouillée. Aucune modification n'est possible.");
-    return;
+    return false;
   }
   const {error} = await db.from("interventions").update(patch).eq("id",job.id);
   if (error) {
     alert("Impossible de mettre à jour l'intervention : " + error.message);
-    return;
+    return false;
   }
   if (patch.status === "in_progress" || patch.status === "completed") selectedInterventionStatus = patch.status;
   await loadInterventions();
   if ($("calendarPanel")) await loadCalendarEvents();
+  return true;
 }
 
 
