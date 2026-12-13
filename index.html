@@ -2735,7 +2735,7 @@ function renderCleaning(missionType = "cleaning") {
       );
     }
 
-    if (job.status === "pending") {
+    if ((currentUserIsOperations || currentUserIsAdmin) && job.status === "pending") {
       const startButton = addTextElement(
         card,
         "button",
@@ -2746,7 +2746,7 @@ function renderCleaning(missionType = "cleaning") {
       startButton.addEventListener("click",() => {
         updateCleaningStatus(job,"in_progress",startButton);
       });
-    } else if (job.status === "in_progress") {
+    } else if ((currentUserIsOperations || currentUserIsAdmin) && job.status === "in_progress") {
       const finishButton = addTextElement(
         card,
         "button",
@@ -2773,9 +2773,10 @@ function renderCleaning(missionType = "cleaning") {
       checkinNotes.className = "media-notes";
       checkinNotes.placeholder = "État du logement, équipements, propreté, anomalies constatées...";
       checkinNotes.value = job.checkin_notes || "";
-      checkinNotes.readOnly = isCompleted;
+      const canExecuteCheckin = currentUserIsOperations || currentUserIsAdmin;
+      checkinNotes.readOnly = isCompleted || !canExecuteCheckin;
       taskArea.appendChild(checkinNotes);
-      if (!isCompleted) {
+      if (!isCompleted && canExecuteCheckin) {
         const saveCheckinNotes = addTextElement(taskArea,"button","Enregistrer les observations","media-save");
         saveCheckinNotes.type = "button";
         saveCheckinNotes.addEventListener("click",async () => {
@@ -2786,7 +2787,7 @@ function renderCleaning(missionType = "cleaning") {
           saveCheckinNotes.disabled = false;
         });
       }
-      renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isCompleted});
+      renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isCompleted && canExecuteCheckin});
     } else {
       addTextElement(taskArea,"p","Chargement de la checklist...","empty");
       loadCleaningTasks(job,taskArea);
@@ -2962,7 +2963,7 @@ async function loadCleaningTasks(job,taskArea) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.checked = !!task.is_completed;
-    checkbox.disabled = job.status !== "in_progress";
+    checkbox.disabled = job.status !== "in_progress" || !(currentUserIsOperations || currentUserIsAdmin);
 
     const textBox = document.createElement("span");
     textBox.textContent = task.label || "Tâche";
