@@ -2501,7 +2501,7 @@ async function renderMissionReportDownload(parent,o){
  if(error||!data)return;
  const b=addTextElement(parent,"button","Télécharger le PDF","action-link");b.type="button";
  b.addEventListener("click",async()=>{b.disabled=true;const old=b.textContent;b.textContent="Préparation...";
- const {data:signed,error:e}=await db.storage.from("propilot-private").createSignedUrl(data.storage_path,3600,{download:"ProPilot-rapport.pdf"});
+ const {data:signed,error:e}=await db.storage.from("propilot-private").createSignedUrl(data.storage_path,3600);
  if(e||!signed?.signedUrl){alert("Téléchargement impossible : "+(e?.message||"lien indisponible"));b.disabled=false;b.textContent=old;return;}
  const a=document.createElement("a");a.href=signed.signedUrl;a.target="_blank";a.rel="noopener";a.download="ProPilot-rapport.pdf";document.body.appendChild(a);a.click();a.remove();b.disabled=false;b.textContent=old;});
 }
