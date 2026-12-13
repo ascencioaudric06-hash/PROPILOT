@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.2.1 | Property Management System</title>
+<title>PROPILOT V2.2.2 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -924,7 +924,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.1</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.2.2</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1770,6 +1770,7 @@ function appendCalendarEventDetails(item,event) {
     addTextElement(item,"strong",event.guest || "Voyageur");
     if (event.status) addTextElement(item,"span",event.status,"status-label");
     addTextElement(item,"small","Logement : " + propertyName(event.property_id));
+    if (event.accommodation_type) addTextElement(item,"small","Hébergement réservé : " + (event.accommodation_type === "chalet_only" ? "Chalet seul" : "Villa + chalet"));
     addTextElement(item,"small","Arrivée : " + formatDate(event.arrival_date) + (event.arrival_time ? " à " + event.arrival_time.slice(0,5) : ""));
     addTextElement(item,"small","Départ : " + formatDate(event.departure_date) + (event.departure_time ? " à " + event.departure_time.slice(0,5) : ""));
     if (event.source) addTextElement(item,"small","Plateforme : " + event.source);
@@ -1849,7 +1850,7 @@ async function loadCalendarEvents() {
       .order("name"),
 
     db.from("bookings")
-      .select("id,property_id,guest_label,arrival_date,arrival_time,departure_date,departure_time,source,status,note,checkin_notes")
+      .select("id,property_id,accommodation_type,guest_label,arrival_date,arrival_time,departure_date,departure_time,source,status,note,checkin_notes")
       .neq("status","cancelled")
       .lte("arrival_date",end)
       .gte("departure_date",start),
@@ -1890,6 +1891,7 @@ async function loadCalendarEvents() {
   departure_time:booking.departure_time,
   property_id:booking.property_id,
   guest:booking.guest_label,
+  accommodation_type:booking.accommodation_type || "villa_chalet",
   source:booking.source,
   status:booking.status,
   note:booking.note
@@ -1912,6 +1914,7 @@ async function loadCalendarEvents() {
   departure_time:booking.departure_time,
   property_id:booking.property_id,
   guest:booking.guest_label,
+  accommodation_type:booking.accommodation_type || "villa_chalet",
   source:booking.source,
   status:booking.status,
   note:booking.note
@@ -1991,8 +1994,12 @@ function showBookingForm(container) {
   property.required = true;
   property.add(new Option("Choisir un logement",""));
   calendarProperties.forEach(p => property.add(new Option(p.name,p.id)));
-  field("Logement",property);
+  field("Propriété",property);
 
+  const accommodation = document.createElement("select");
+  accommodation.add(new Option("Villa + chalet","villa_chalet"));
+  accommodation.add(new Option("Chalet seul","chalet_only"));
+  field("Hébergement réservé",accommodation);\n
   const guest = document.createElement("input");
   guest.type = "text";
   guest.placeholder = "Nom du client";
@@ -2073,6 +2080,7 @@ function showBookingForm(container) {
 
     const {error} = await db.from("bookings").insert({
       property_id: property.value,
+      accommodation_type: accommodation.value,
       guest_label: guest.value.trim(),
       arrival_date: arrival.value,
       arrival_time: arrivalTime.value,
