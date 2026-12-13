@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.3 | Property Management System</title>
+<title>PROPILOT V2.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -926,7 +926,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3090,10 +3090,13 @@ async function loadInterventions() {
   panel.replaceChildren();
   addTextElement(panel,"p","Chargement des interventions...","empty");
 
+  const interventionsQuery = db.from("interventions")
+    .select("id,property_id,title,category,description,priority,status,scheduled_at,assigned_to,completed_at,cost,cost_status,cost_updated_by,cost_agreed_at,notes,created_by,requested_at,started_at,started_by,created_at");
+  if (currentUserIsOperations) interventionsQuery.eq("assigned_to",currentUser.id);
+
   const [propertyResult,jobResult,profileResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
-    db.from("interventions")
-      .select("id,property_id,title,category,description,priority,status,scheduled_at,assigned_to,completed_at,cost,cost_status,cost_updated_by,cost_agreed_at,notes,created_by,requested_at,started_at,started_by,created_at")
+    interventionsQuery
       .order("scheduled_at",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:false}),
     db.from("profiles").select("id,full_name").order("full_name")
