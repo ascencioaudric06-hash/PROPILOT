@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.4.2 | Property Management System</title>
+<title>PROPILOT V2.4.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -960,12 +960,12 @@ button { touch-action:manipulation; }
 .chat-bubble p{margin:0;color:var(--text);font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-bubble small{display:block;margin-top:6px;color:#89948c;font-size:9px;text-align:right}
 .chat-attachment-image{display:block;max-width:min(100%,320px);max-height:320px;object-fit:contain;border-radius:12px;margin:8px 0;cursor:zoom-in}
-.chat-attachment-label{display:inline-flex;align-items:center;gap:6px;position:relative;padding:10px 12px;border:1px solid #d8ded8;border-radius:10px;font-size:13px;cursor:pointer}
-.chat-attachment-input{max-width:180px;font-size:11px}
+.chat-attachment-label{display:inline-flex;align-items:center;justify-content:center;position:relative;flex:0 0 46px;width:46px;height:46px;padding:0;border:1px solid #d8ded8;border-radius:12px;background:#fafbf9;color:var(--green);font-size:21px;cursor:pointer;overflow:hidden}
+.chat-attachment-input{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0;cursor:pointer;font-size:0}
 .chat-attachment-error{display:block;color:#a33}
 .chat-read-receipt{color:#28633b;font-weight:800}
 .chat-compose{display:flex;align-items:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px}
-.chat-compose textarea{flex:1;resize:vertical;min-height:48px;max-height:130px;margin:0}
+.chat-compose textarea{display:block;flex:1 1 auto;min-width:0;width:100%;resize:vertical;min-height:82px;max-height:180px;margin:0;padding:13px;border:1px solid var(--border);border-radius:12px;background:#fff;color:var(--text);font:inherit;font-size:14px;line-height:1.45}
 .chat-compose button{flex:none}
 </style>
 </head>
@@ -4993,7 +4993,9 @@ async function renderChatThread(conversation) {
   const attachmentInput = document.createElement("input"); attachmentInput.type = "file"; attachmentInput.accept = "image/*";
   attachmentInput.className = "chat-attachment-input"; attachmentInput.setAttribute("aria-label","Ajouter une photo");
   const send = addTextElement(form,"button","Envoyer","chat-primary"); send.type = "submit";
-  const attachmentLabel = addTextElement(form,"label","📷 Ajouter une photo","chat-attachment-label");
+  const attachmentLabel = addTextElement(form,"label","📷","chat-attachment-label");
+  attachmentLabel.title = "Choisir une photo dans la photothèque";
+  attachmentLabel.setAttribute("aria-label","Choisir une photo dans la photothèque");
   attachmentLabel.appendChild(attachmentInput); form.insertBefore(input,send); form.insertBefore(attachmentLabel,send);
   form.addEventListener("submit",async event => {
     event.preventDefault();
