@@ -4687,7 +4687,7 @@ async function refreshChatBadge() {
   if (conversationResult.error) return;
   const reads = Object.fromEntries((readResult.data || []).map(row => [row.conversation_id,row.last_read_at]));
   const unreadCounts = await Promise.all((conversationResult.data || [])
-    .filter(row => row.last_message_at && row.last_sender_id !== currentUser.id)
+    .filter(row => row.last_message_at)
     .map(async row => {
       let query = db.from("chat_messages").select("id",{count:"exact",head:true})
         .eq("conversation_id",row.id).neq("sender_id",currentUser.id);
