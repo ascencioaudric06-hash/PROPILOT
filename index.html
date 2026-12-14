@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.3.9 | Property Management System</title>
+<title>PROPILOT V2.4.1 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -959,6 +959,7 @@ button { touch-action:manipulation; }
 .chat-bubble strong{display:block;color:var(--green);font-size:10px;margin-bottom:4px}
 .chat-bubble p{margin:0;color:var(--text);font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-bubble small{display:block;margin-top:6px;color:#89948c;font-size:9px;text-align:right}
+.chat-read-receipt{color:#28633b;font-weight:800}
 .chat-compose{display:flex;align-items:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px}
 .chat-compose textarea{flex:1;resize:vertical;min-height:48px;max-height:130px;margin:0}
 .chat-compose button{flex:none}
@@ -1011,7 +1012,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.9</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.1</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1320,7 +1321,8 @@ function startRealtimeSync() {
     "service_rates",
     "service_rate_proposals",
     "chat_messages",
-    "chat_conversations"
+    "chat_conversations",
+    "chat_conversation_reads"
   ];
 
   let channel = db.channel("propilot-live-" + currentUser.id);
@@ -1330,6 +1332,13 @@ function startRealtimeSync() {
       schema: "public",
       table
     }, payload => {
+      if (table === "chat_conversation_reads") {
+        refreshChatBadge();
+        const readerId = payload.new?.user_id || payload.old?.user_id;
+        if (activeModule === "messages" && readerId !== currentUser?.id) scheduleRealtimeRefresh();
+        return;
+      }
+
       if (table === "chat_messages" || table === "chat_conversations") {
         refreshChatBadge();
         if (activeModule === "messages") scheduleRealtimeRefresh();
@@ -4677,12 +4686,18 @@ async function refreshChatBadge() {
   ]);
   if (conversationResult.error) return;
   const reads = Object.fromEntries((readResult.data || []).map(row => [row.conversation_id,row.last_read_at]));
-  const unread = (conversationResult.data || []).filter(row =>
-    row.last_message_at &&
-    row.last_sender_id !== currentUser.id &&
-    (!reads[row.id] || new Date(row.last_message_at) > new Date(reads[row.id]))
-  ).length;
+  const unreadCounts = await Promise.all((conversationResult.data || [])
+    .filter(row => row.last_message_at && row.last_sender_id !== currentUser.id)
+    .map(async row => {
+      let query = db.from("chat_messages").select("id",{count:"exact",head:true})
+        .eq("conversation_id",row.id).neq("sender_id",currentUser.id);
+      if (reads[row.id]) query = query.gt("created_at",reads[row.id]);
+      const result = await query;
+      return result.error ? 0 : (result.count || 0);
+    }));
+  const unread = unreadCounts.reduce((total,count) => total + count,0);
   badge.textContent = unread > 99 ? "99+" : String(unread);
+  badge.setAttribute("aria-label",unread + " message(s) non lu(s)");
   badge.classList.toggle("hidden",unread === 0);
 }
 
@@ -4941,11 +4956,41 @@ async function renderChatThread(conversation) {
   }
 
   const readTime = new Date().toISOString();
-  await db.from("chat_conversation_reads").upsert({
+  const markReadResult = await db.from("chat_conversation_reads").upsert({
     conversation_id:conversation.id,
     user_id:currentUser.id,
     last_read_at:readTime
   },{onConflict:"conversation_id,user_id"});
+  if (markReadResult.error) console.warn("Impossible de mettre à jour le statut de lecture :",markReadResult.error);
+
+  const receiptResult = await db.from("chat_conversation_reads")
+    .select("user_id,last_read_at").eq("conversation_id",conversation.id);
+  const receipts = receiptResult.data || [];
+  let counterpartReceipts = [];
+  if (conversation.peer_type === "operations") {
+    counterpartReceipts = currentUser.id === conversation.owner_user_id
+      ? receipts.filter(item => item.user_id !== currentUser.id)
+      : receipts.filter(item => item.user_id === conversation.owner_user_id);
+  } else {
+    const counterpartId = currentUser.id === conversation.owner_user_id
+      ? conversation.provider_user_id
+      : conversation.owner_user_id;
+    counterpartReceipts = receipts.filter(item => item.user_id === counterpartId);
+  }
+  const counterpartReadAt = counterpartReceipts.map(item => item.last_read_at).filter(Boolean).sort().pop();
+  if (result.data?.length) {
+    [...messageArea.children].forEach((bubble,index) => {
+      const message = result.data[index];
+      if (!message || message.sender_id !== currentUser.id) return;
+      if (counterpartReadAt && new Date(counterpartReadAt) >= new Date(message.created_at)) {
+        const receipt = document.createElement("span");
+        receipt.className = "chat-read-receipt";
+        receipt.textContent = " · Lu";
+        const time = bubble.querySelector("small");
+        if (time) time.appendChild(receipt);
+      }
+    });
+  }
   refreshChatBadge();
   messageArea.scrollTop = messageArea.scrollHeight;
 
