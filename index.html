@@ -4638,6 +4638,25 @@ function chatPeerLabel(conversation) {
   return chatProfileNames[conversation.provider_user_id] || "Prestataire";
 }
 
+async function notifyChatMessage(conversationId) {
+  try {
+    const {data} = await db.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch(PUSH_PUBLIC_KEY_URL,{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "apikey":SUPABASE_KEY,
+        "Authorization":"Bearer " + token
+      },
+      body:JSON.stringify({action:"chat_message",conversation_id:conversationId})
+    });
+  } catch (error) {
+    console.warn("Notification de message non envoyée :",error);
+  }
+}
+
 async function refreshChatBadge() {
   const badge = $("chatUnreadBadge");
   if (!badge || !currentUser) return;
@@ -4725,13 +4744,20 @@ function renderChatList(contactRows) {
     const peerSelect = document.createElement("select");
     peerSelect.setAttribute("aria-label","Choisir un interlocuteur");
     peerSelect.add(new Option("Équipe Audric & Noémie","operations"));
-    const providers = contactRows.filter(item =>
-      !["owner","manager","operations"].includes(item.role));
-    providers.forEach(item => {
-      const label = chatProfileNames[item.user_id] || "Prestataire";
-      peerSelect.add(new Option(label + " · " + (chatPropertyNames[item.property_id] || "Logement"),item.property_id + "|" + item.user_id));
-    });
     createBox.appendChild(peerSelect);
+    const refreshPeerOptions = () => {
+      const selectedProperty = propertySelect.value;
+      peerSelect.replaceChildren(new Option("Équipe Audric & Noémie","operations"));
+      contactRows.filter(item =>
+        item.property_id === selectedProperty &&
+        !["owner","manager","operations"].includes(item.role)
+      ).forEach(item => {
+        const label = chatProfileNames[item.user_id] || "Prestataire";
+        peerSelect.add(new Option(label,item.user_id));
+      });
+    };
+    propertySelect.addEventListener("change",refreshPeerOptions);
+    refreshPeerOptions();
 
     const createButton = addTextElement(createBox,"button","Démarrer la conversation","chat-primary");
     createButton.type = "button";
@@ -4743,7 +4769,7 @@ function renderChatList(contactRows) {
       }
       const choice = peerSelect.value;
       const peerType = choice === "operations" ? "operations" : "provider";
-      const providerId = peerType === "provider" ? choice.split("|")[1] : null;
+      const providerId = peerType === "provider" ? choice : null;
       if (peerType === "provider" && !providerId) {
         alert("Choisissez un prestataire.");
         return;
@@ -4906,6 +4932,7 @@ async function renderChatThread(conversation) {
       alert("Impossible d'envoyer le message : " + error.message);
       return;
     }
+    await notifyChatMessage(conversation.id);
     await renderChatThread(conversation);
     await refreshChatBadge();
   });
