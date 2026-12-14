@@ -3702,11 +3702,24 @@ function renderInterventions() {
 }
 
 async function updateInterventionPrice(job,amount,nextStatus) {
-  const patch = {cost_status:nextStatus};
+  const agreedAt = nextStatus === "agreed" ? new Date().toISOString() : null;
+  const patch = {
+    cost_status:nextStatus,
+    cost_updated_by:currentUser.id,
+    cost_agreed_at:agreedAt
+  };
   if (amount !== null) patch.cost = amount;
-  const {error} = await db.from("interventions").update(patch).eq("id",job.id);
+  const {data,error} = await db.from("interventions")
+    .update(patch)
+    .eq("id",job.id)
+    .select("id")
+    .maybeSingle();
   if (error) {
     alert("Impossible d’enregistrer la réponse sur le prix : " + error.message);
+    return;
+  }
+  if (!data) {
+    alert("Aucune modification enregistrée. Vérifiez que cette intervention est bien attribuée à votre compte.");
     return;
   }
   await loadInterventions();
