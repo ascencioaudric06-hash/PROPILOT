@@ -1171,6 +1171,7 @@ let activeModule = "dashboard";
 let activeChatConversationId = null;
 let chatConversationCache = [];
 let chatPropertyNames = {};
+let chatPropertyOwners = {};
 let chatProfileNames = {};
 let realtimeChannel = null;
 let realtimeRefreshTimer = null;
@@ -4634,7 +4635,11 @@ function setupVoiceAssistant() {
 
 /* MESSAGERIE PRIVÉE PAR LOGEMENT */
 function chatPeerLabel(conversation) {
-  if (conversation.peer_type === "operations") return "Équipe Audric & Noémie";
+  if (conversation.peer_type === "operations") {
+    return currentUserIsOwner
+      ? "Équipe Audric & Noémie"
+      : (chatProfileNames[conversation.owner_user_id] || "Propriétaire");
+  }
   if (conversation.provider_user_id === currentUser?.id) {
     return chatProfileNames[conversation.owner_user_id] || "Propriétaire";
   }
@@ -4686,12 +4691,13 @@ async function loadMessages() {
   panel.replaceChildren();
   addTextElement(panel,"p","Chargement des conversations...","empty");
 
-  const [propertyResult,conversationResult] = await Promise.all([
+  const [propertyResult,conversationResult,ownerResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
     db.from("chat_conversations")
       .select("id,property_id,owner_user_id,peer_type,provider_user_id,last_message_at,last_sender_id,created_at")
       .order("last_message_at",{ascending:false,nullsFirst:false})
-      .order("created_at",{ascending:false})
+      .order("created_at",{ascending:false}),
+    db.from("property_members").select("property_id,user_id").eq("role","owner")
   ]);
 
   if (propertyResult.error || conversationResult.error) {
@@ -4702,6 +4708,7 @@ async function loadMessages() {
   }
 
   chatPropertyNames = Object.fromEntries((propertyResult.data || []).map(item => [item.id,item.name]));
+  chatPropertyOwners = Object.fromEntries((ownerResult.data || []).map(item => [item.property_id,item.user_id]));
   chatConversationCache = conversationResult.data || [];
 
   const providerIds = [...new Set(chatConversationCache
@@ -4730,7 +4737,7 @@ async function loadMessages() {
     }
   });
   const contactRows = [...contactMap.values()];
-  const allContactIds = [...new Set(contactRows.map(item => item.user_id).concat(providerIds))];
+  const allContactIds = [...new Set(contactRows.map(item => item.user_id).concat(providerIds,Object.values(chatPropertyOwners)))];
   if (allContactIds.length) {
     const profiles = await db.from("profiles").select("id,full_name").in("id",allContactIds);
     chatProfileNames = Object.fromEntries((profiles.data || []).map(item => [item.id,item.full_name || "Prestataire"]));
@@ -4744,7 +4751,7 @@ async function loadMessages() {
     return;
   }
   activeChatConversationId = null;
-  await renderChatList(contactResult.data || []);
+  await renderChatList(contactRows);
   refreshChatBadge();
 }
 
@@ -4752,7 +4759,9 @@ async function renderChatList(contactRows) {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  if (currentUserIsOwner) {
+  const canStartChat = currentUserIsOwner || currentUserIsOperations || currentUserIsAdmin;
+  if (canStartChat) {
+    const teamSide = !currentUserIsOwner;
     const createBox = document.createElement("section");
     createBox.className = "chat-create-box";
     addTextElement(createBox,"h4","Nouvelle conversation");
@@ -4764,21 +4773,26 @@ async function renderChatList(contactRows) {
 
     const peerSelect = document.createElement("select");
     peerSelect.setAttribute("aria-label","Choisir un interlocuteur");
-    peerSelect.add(new Option("Équipe Audric & Noémie","operations"));
+    if (teamSide) {
+      peerSelect.add(new Option("Propriétaire","operations"));
+      peerSelect.disabled = true;
+    } else {
+      peerSelect.add(new Option("Équipe Audric & Noémie","operations"));
+      const refreshPeerOptions = () => {
+        const selectedProperty = propertySelect.value;
+        peerSelect.replaceChildren(new Option("Équipe Audric & Noémie","operations"));
+        contactRows.filter(item =>
+          item.property_id === selectedProperty &&
+          !["owner","manager","operations"].includes(item.role)
+        ).forEach(item => {
+          const label = chatProfileNames[item.user_id] || "Prestataire";
+          peerSelect.add(new Option(label,item.user_id));
+        });
+      };
+      propertySelect.addEventListener("change",refreshPeerOptions);
+      refreshPeerOptions();
+    }
     createBox.appendChild(peerSelect);
-    const refreshPeerOptions = () => {
-      const selectedProperty = propertySelect.value;
-      peerSelect.replaceChildren(new Option("Équipe Audric & Noémie","operations"));
-      contactRows.filter(item =>
-        item.property_id === selectedProperty &&
-        !["owner","manager","operations"].includes(item.role)
-      ).forEach(item => {
-        const label = chatProfileNames[item.user_id] || "Prestataire";
-        peerSelect.add(new Option(label,item.user_id));
-      });
-    };
-    propertySelect.addEventListener("change",refreshPeerOptions);
-    refreshPeerOptions();
 
     const createButton = addTextElement(createBox,"button","Démarrer la conversation","chat-primary");
     createButton.type = "button";
@@ -4788,9 +4802,14 @@ async function renderChatList(contactRows) {
         alert("Choisissez d'abord un logement.");
         return;
       }
-      const choice = peerSelect.value;
+      const choice = teamSide ? "operations" : peerSelect.value;
       const peerType = choice === "operations" ? "operations" : "provider";
       const providerId = peerType === "provider" ? choice : null;
+      const ownerId = currentUserIsOwner ? currentUser.id : chatPropertyOwners[propertyId];
+      if (!ownerId) {
+        alert("Impossible de trouver le propriétaire de ce logement.");
+        return;
+      }
       if (peerType === "provider" && !providerId) {
         alert("Choisissez un prestataire.");
         return;
@@ -4798,7 +4817,7 @@ async function renderChatList(contactRows) {
       createButton.disabled = true;
       const payload = {
         property_id:propertyId,
-        owner_user_id:currentUser.id,
+        owner_user_id:ownerId,
         peer_type:peerType,
         provider_user_id:providerId
       };
