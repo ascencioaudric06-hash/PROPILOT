@@ -4708,12 +4708,29 @@ async function loadMessages() {
     .filter(item => item.peer_type === "provider")
     .flatMap(item => [item.provider_user_id,item.owner_user_id])
     .filter(Boolean))];
-  const contactResult = currentUserIsOwner
-    ? await db.from("property_members").select("property_id,user_id,role").neq("user_id",currentUser.id)
-    : {data:[],error:null};
-  const allContactIds = [...new Set((contactResult.data || [])
-    .filter(item => !["owner","manager","operations"].includes(item.role))
-    .map(item => item.user_id).concat(providerIds))];
+  const [memberContacts,cleaningContacts,interventionContacts] = currentUserIsOwner
+    ? await Promise.all([
+        db.from("property_members").select("property_id,user_id,role").neq("user_id",currentUser.id),
+        db.from("cleaning_jobs").select("property_id,assigned_to").not("assigned_to","is",null),
+        db.from("interventions").select("property_id,assigned_to").not("assigned_to","is",null)
+      ])
+    : [{data:[]},{data:[]},{data:[]}];
+  const contactMap = new Map();
+  (memberContacts.data || []).forEach(item => {
+    if (!["owner","manager","operations"].includes(item.role)) {
+      contactMap.set(item.property_id + "|" + item.user_id,{property_id:item.property_id,user_id:item.user_id,role:item.role});
+    }
+  });
+  const knownRoles = new Map((memberContacts.data || []).map(item => [item.property_id + "|" + item.user_id,item.role]));
+  [...(cleaningContacts.data || []),...(interventionContacts.data || [])].forEach(item => {
+    const userId = item.assigned_to;
+    const key = item.property_id + "|" + userId;
+    if (userId && !["owner","manager","operations"].includes(knownRoles.get(key))) {
+      contactMap.set(key,{property_id:item.property_id,user_id:userId,role:"provider"});
+    }
+  });
+  const contactRows = [...contactMap.values()];
+  const allContactIds = [...new Set(contactRows.map(item => item.user_id).concat(providerIds))];
   if (allContactIds.length) {
     const profiles = await db.from("profiles").select("id,full_name").in("id",allContactIds);
     chatProfileNames = Object.fromEntries((profiles.data || []).map(item => [item.id,item.full_name || "Prestataire"]));
