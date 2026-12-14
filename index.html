@@ -4635,6 +4635,9 @@ function setupVoiceAssistant() {
 /* MESSAGERIE PRIVÉE PAR LOGEMENT */
 function chatPeerLabel(conversation) {
   if (conversation.peer_type === "operations") return "Équipe Audric & Noémie";
+  if (conversation.provider_user_id === currentUser?.id) {
+    return chatProfileNames[conversation.owner_user_id] || "Propriétaire";
+  }
   return chatProfileNames[conversation.provider_user_id] || "Prestataire";
 }
 
@@ -4686,7 +4689,7 @@ async function loadMessages() {
   const [propertyResult,conversationResult] = await Promise.all([
     db.from("properties").select("id,name").order("name"),
     db.from("chat_conversations")
-      .select("id,property_id,peer_type,provider_user_id,last_message_at,last_sender_id,created_at")
+      .select("id,property_id,owner_user_id,peer_type,provider_user_id,last_message_at,last_sender_id,created_at")
       .order("last_message_at",{ascending:false,nullsFirst:false})
       .order("created_at",{ascending:false})
   ]);
@@ -4702,8 +4705,9 @@ async function loadMessages() {
   chatConversationCache = conversationResult.data || [];
 
   const providerIds = [...new Set(chatConversationCache
-    .filter(item => item.peer_type === "provider" && item.provider_user_id)
-    .map(item => item.provider_user_id))];
+    .filter(item => item.peer_type === "provider")
+    .flatMap(item => [item.provider_user_id,item.owner_user_id])
+    .filter(Boolean))];
   const contactResult = currentUserIsOwner
     ? await db.from("property_members").select("property_id,user_id,role").neq("user_id",currentUser.id)
     : {data:[],error:null};
