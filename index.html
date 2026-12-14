@@ -1032,7 +1032,7 @@ button { touch-action:manipulation; }
       <section class="push-setup hidden" id="pushSetup">
         <div class="push-setup-copy">
           <strong>Notifications PROPILOT</strong>
-          <small id="pushStatus">Recevez les nouvelles demandes directement sur ce téléphone.</small>
+          <small id="pushStatus">Recevez les nouveaux messages et les mises à jour directement sur ce téléphone.</small>
         </div>
         <button type="button" id="enablePushButton">Activer les notifications</button>
       </section>
@@ -1438,7 +1438,7 @@ async function openApp(user) {
   const params = new URLSearchParams(window.location.search);
   const targetModule = params.get("open");
   const targetId = params.get("id");
-  if (["cleaning","interventions","finance"].includes(targetModule)) {
+  if (["cleaning","interventions","finance","messages"].includes(targetModule)) {
     await showModule(targetModule);
     if (targetId) {
       const target = document.getElementById("notification-" + targetId);
@@ -1459,7 +1459,7 @@ function urlBase64ToUint8Array(value) {
 
 async function setupPushControls() {
   const box = $("pushSetup");
-  if (!box || !PUSH_USER_IDS.includes(currentUser?.id)) return;
+  if (!box || !currentUser) return;
   box.classList.remove("hidden");
   const button = $("enablePushButton");
   const status = $("pushStatus");
@@ -1493,7 +1493,7 @@ async function setupPushControls() {
         return;
       }
     }
-    status.textContent = "Recevez les nouvelles demandes directement sur ce téléphone.";
+    status.textContent = "Recevez les nouveaux messages et les mises à jour directement sur ce téléphone.";
     button.disabled = false;
     button.textContent = Notification.permission === "granted" ? "Finaliser l'activation" : "Activer les notifications";
   } catch (error) {
@@ -1534,7 +1534,7 @@ async function enablePushNotifications() {
     },{onConflict:"endpoint"});
     if (error) throw error;
 
-    status.textContent = "Parfait ! Ce téléphone recevra les nouvelles demandes de ménage et interventions.";
+    status.textContent = "Parfait ! Ce téléphone recevra les nouveaux messages et les notifications PROPILOT.";
     button.textContent = "Notifications activées";
   } catch (error) {
     status.textContent = error.message || "L'activation des notifications a échoué.";
