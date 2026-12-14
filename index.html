@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.3.7 | Property Management System</title>
+<title>PROPILOT V2.3.8 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -930,6 +930,38 @@ button { touch-action:manipulation; }
 .voice-confirm-button:disabled{opacity:.55}
 @media(max-width:420px){.voice-assistant-button{width:142px;min-height:142px}.voice-modal-card{padding:16px}}
 
+
+.module-messages .module-icon {background:#edf0e9;color:#315b48}
+.module-unread-badge{position:absolute;right:13px;top:51px;min-width:21px;height:21px;padding:0 6px;border-radius:20px;background:#a64e3c;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center}
+.module-unread-badge.hidden{display:none}
+.chat-create-box{background:#f8f7f1;border:1px solid var(--border);border-radius:14px;padding:15px;margin-bottom:16px}
+.chat-create-box h4{margin:0 0 11px;color:var(--green);font-size:14px}
+.chat-create-box select,.chat-compose textarea{display:block;width:100%;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text);padding:11px;font:inherit;font-size:13px;margin:8px 0}
+.chat-primary{border:0;border-radius:10px;background:var(--green);color:#fff;padding:11px 15px;font-size:13px;font-weight:700;min-height:42px}
+.chat-primary:disabled{opacity:.55}
+.chat-conversation-list{display:grid;gap:10px}
+.chat-conversation-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--border);border-radius:13px;padding:14px;color:var(--text)}
+.chat-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.chat-card-heading strong{color:var(--green);font-size:14px}
+.chat-unread-pill{border-radius:20px;background:#f4ead8;color:#8a6935;padding:4px 8px;font-size:10px;font-weight:750}
+.chat-peer-label{margin-top:5px;font-size:12px;color:#567062;font-weight:650}
+.chat-preview{margin:8px 0 5px;color:var(--muted);font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chat-date{color:#92988f;font-size:10px}
+.chat-thread-top{display:flex;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--border)}
+.chat-thread-top>div{display:flex;flex-direction:column;gap:3px}
+.chat-thread-top strong{color:var(--green);font-size:14px}
+.chat-thread-top small{color:var(--muted);font-size:11px}
+.chat-back{border:1px solid var(--border);border-radius:20px;background:#fff;color:var(--green);padding:9px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+.chat-message-area{display:flex;flex-direction:column;gap:9px;min-height:220px;max-height:52vh;overflow-y:auto;padding:14px 2px}
+.chat-bubble{max-width:86%;border-radius:14px;padding:10px 12px;box-shadow:0 2px 7px rgba(38,53,47,.045)}
+.chat-own{align-self:flex-end;background:#e8efe8;border:1px solid #dce7dc}
+.chat-other{align-self:flex-start;background:#fff;border:1px solid var(--border)}
+.chat-bubble strong{display:block;color:var(--green);font-size:10px;margin-bottom:4px}
+.chat-bubble p{margin:0;color:var(--text);font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-bubble small{display:block;margin-top:6px;color:#89948c;font-size:9px;text-align:right}
+.chat-compose{display:flex;align-items:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px}
+.chat-compose textarea{flex:1;resize:vertical;min-height:48px;max-height:130px;margin:0}
+.chat-compose button{flex:none}
 </style>
 </head>
 
@@ -979,7 +1011,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.3.8</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1010,7 +1042,7 @@ button { touch-action:manipulation; }
           <span class="dashboard-kicker">VOTRE QUOTIDIEN</span>
           <h3 class="section-title">Tout votre espace, au même endroit</h3>
         </div>
-        <span class="dashboard-count">07 ESPACES</span>
+        <span class="dashboard-count">08 ESPACES</span>
       </div>
       <p class="dashboard-caption">Choisissez une rubrique pour accéder à vos outils de gestion.</p>
 
@@ -1042,6 +1074,11 @@ button { touch-action:manipulation; }
         <button class="module module-finance" data-module="finance">
           <span class="module-icon">◈</span><span class="module-arrow">↗</span>
           <strong>Finances</strong><small>Revenus et règlements</small>
+        </button>
+        <button class="module module-messages" data-module="messages" id="messagesModuleButton">
+          <span class="module-icon">✉</span><span class="module-arrow">↗</span>
+          <strong>Messages</strong><small>Échanges privés par logement</small>
+          <span class="module-unread-badge hidden" id="chatUnreadBadge">0</span>
         </button>
       </section>
       <section class="voice-assistant-launch">
@@ -1131,6 +1168,10 @@ let currentUserIsOwner = false;
 let currentUserIsAdmin = false;
 let currentUserHasAdmin = false;
 let activeModule = "dashboard";
+let activeChatConversationId = null;
+let chatConversationCache = [];
+let chatPropertyNames = {};
+let chatProfileNames = {};
 let realtimeChannel = null;
 let realtimeRefreshTimer = null;
 let realtimeRefreshPending = false;
@@ -1226,6 +1267,7 @@ function refreshActiveModule() {
   if (activeModule === "properties") return showProperties();
   if (activeModule === "finance") return loadFinance();
   if (activeModule === "rates") return loadRates();
+  if (activeModule === "messages") return loadMessages();
 }
 
 function scheduleRealtimeRefresh() {
@@ -1274,7 +1316,9 @@ function startRealtimeSync() {
     "finance_group_members",
     "service_entries",
     "service_rates",
-    "service_rate_proposals"
+    "service_rate_proposals",
+    "chat_messages",
+    "chat_conversations"
   ];
 
   let channel = db.channel("propilot-live-" + currentUser.id);
@@ -1284,6 +1328,12 @@ function startRealtimeSync() {
       schema: "public",
       table
     }, payload => {
+      if (table === "chat_messages" || table === "chat_conversations") {
+        refreshChatBadge();
+        if (activeModule === "messages") scheduleRealtimeRefresh();
+        return;
+      }
+
       if (table === "property_attachments") {
         const uploader = payload.new?.uploaded_by || payload.old?.uploaded_by;
         if (uploader === currentUser?.id) return;
@@ -1341,6 +1391,7 @@ async function openApp(user) {
 
   if (profile?.full_name) {
     $("welcomeName").textContent = profile.full_name;
+    currentUserName = profile.full_name;
   }
 
   const [adminResult, platformAdminResult, modeResult, membershipResult] = await Promise.all([
@@ -1382,6 +1433,7 @@ async function openApp(user) {
   setupVoiceAssistant();
   setupPushControls();
   startRealtimeSync();
+  refreshChatBadge();
 
   const params = new URLSearchParams(window.location.search);
   const targetModule = params.get("open");
@@ -4579,6 +4631,287 @@ function setupVoiceAssistant() {
   interventionCategories.forEach(category => $("voiceAssistantCategory").add(new Option(category,category)));
 }
 
+
+/* MESSAGERIE PRIVÉE PAR LOGEMENT */
+function chatPeerLabel(conversation) {
+  if (conversation.peer_type === "operations") return "Équipe Audric & Noémie";
+  return chatProfileNames[conversation.provider_user_id] || "Prestataire";
+}
+
+async function refreshChatBadge() {
+  const badge = $("chatUnreadBadge");
+  if (!badge || !currentUser) return;
+  const [conversationResult,readResult] = await Promise.all([
+    db.from("chat_conversations").select("id,last_message_at,last_sender_id"),
+    db.from("chat_conversation_reads").select("conversation_id,last_read_at").eq("user_id",currentUser.id)
+  ]);
+  if (conversationResult.error) return;
+  const reads = Object.fromEntries((readResult.data || []).map(row => [row.conversation_id,row.last_read_at]));
+  const unread = (conversationResult.data || []).filter(row =>
+    row.last_message_at &&
+    row.last_sender_id !== currentUser.id &&
+    (!reads[row.id] || new Date(row.last_message_at) > new Date(reads[row.id]))
+  ).length;
+  badge.textContent = unread > 99 ? "99+" : String(unread);
+  badge.classList.toggle("hidden",unread === 0);
+}
+
+async function loadMessages() {
+  activeModule = "messages";
+  showModulePage();
+  $("contentTitle").textContent = "Messages";
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+  addTextElement(panel,"p","Chargement des conversations...","empty");
+
+  const [propertyResult,conversationResult] = await Promise.all([
+    db.from("properties").select("id,name").order("name"),
+    db.from("chat_conversations")
+      .select("id,property_id,peer_type,provider_user_id,last_message_at,last_sender_id,created_at")
+      .order("last_message_at",{ascending:false,nullsFirst:false})
+      .order("created_at",{ascending:false})
+  ]);
+
+  if (propertyResult.error || conversationResult.error) {
+    panel.replaceChildren();
+    addTextElement(panel,"p","Impossible de charger les messages : " +
+      (propertyResult.error?.message || conversationResult.error?.message),"empty");
+    return;
+  }
+
+  chatPropertyNames = Object.fromEntries((propertyResult.data || []).map(item => [item.id,item.name]));
+  chatConversationCache = conversationResult.data || [];
+
+  const providerIds = [...new Set(chatConversationCache
+    .filter(item => item.peer_type === "provider" && item.provider_user_id)
+    .map(item => item.provider_user_id))];
+  const contactResult = currentUserIsOwner
+    ? await db.from("property_members").select("property_id,user_id,role").neq("user_id",currentUser.id)
+    : {data:[],error:null};
+  const allContactIds = [...new Set((contactResult.data || [])
+    .filter(item => !["owner","manager","operations"].includes(item.role))
+    .map(item => item.user_id).concat(providerIds))];
+  if (allContactIds.length) {
+    const profiles = await db.from("profiles").select("id,full_name").in("id",allContactIds);
+    chatProfileNames = Object.fromEntries((profiles.data || []).map(item => [item.id,item.full_name || "Prestataire"]));
+  } else {
+    chatProfileNames = {};
+  }
+
+  if (activeChatConversationId && chatConversationCache.some(item => item.id === activeChatConversationId)) {
+    const selected = chatConversationCache.find(item => item.id === activeChatConversationId);
+    await renderChatThread(selected);
+    return;
+  }
+  activeChatConversationId = null;
+  renderChatList(contactResult.data || []);
+  refreshChatBadge();
+}
+
+function renderChatList(contactRows) {
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  if (currentUserIsOwner) {
+    const createBox = document.createElement("section");
+    createBox.className = "chat-create-box";
+    addTextElement(createBox,"h4","Nouvelle conversation");
+    const propertySelect = document.createElement("select");
+    propertySelect.setAttribute("aria-label","Choisir un logement");
+    propertySelect.add(new Option("Choisir un logement...",""));
+    Object.entries(chatPropertyNames).forEach(([id,name]) => propertySelect.add(new Option(name,id)));
+    createBox.appendChild(propertySelect);
+
+    const peerSelect = document.createElement("select");
+    peerSelect.setAttribute("aria-label","Choisir un interlocuteur");
+    peerSelect.add(new Option("Équipe Audric & Noémie","operations"));
+    const providers = contactRows.filter(item =>
+      !["owner","manager","operations"].includes(item.role));
+    providers.forEach(item => {
+      const label = chatProfileNames[item.user_id] || "Prestataire";
+      peerSelect.add(new Option(label + " · " + (chatPropertyNames[item.property_id] || "Logement"),item.property_id + "|" + item.user_id));
+    });
+    createBox.appendChild(peerSelect);
+
+    const createButton = addTextElement(createBox,"button","Démarrer la conversation","chat-primary");
+    createButton.type = "button";
+    createButton.addEventListener("click",async () => {
+      const propertyId = propertySelect.value;
+      if (!propertyId) {
+        alert("Choisissez d'abord un logement.");
+        return;
+      }
+      const choice = peerSelect.value;
+      const peerType = choice === "operations" ? "operations" : "provider";
+      const providerId = peerType === "provider" ? choice.split("|")[1] : null;
+      if (peerType === "provider" && !providerId) {
+        alert("Choisissez un prestataire.");
+        return;
+      }
+      createButton.disabled = true;
+      const payload = {
+        property_id:propertyId,
+        owner_user_id:currentUser.id,
+        peer_type:peerType,
+        provider_user_id:providerId
+      };
+      let result = await db.from("chat_conversations").insert(payload).select("id").maybeSingle();
+      if (result.error && result.error.code === "23505") {
+        let query = db.from("chat_conversations").select("id").eq("property_id",propertyId).eq("peer_type",peerType);
+        if (providerId) query = query.eq("provider_user_id",providerId);
+        else query = query.is("provider_user_id",null);
+        result = await query.maybeSingle();
+      }
+      createButton.disabled = false;
+      if (result.error || !result.data) {
+        alert("Impossible de démarrer la conversation : " + (result.error?.message || "conversation introuvable"));
+        return;
+      }
+      await loadMessages();
+      const conversation = chatConversationCache.find(item => item.id === result.data.id);
+      if (conversation) {
+        activeChatConversationId = conversation.id;
+        await renderChatThread(conversation);
+      }
+    });
+    panel.appendChild(createBox);
+  }
+
+  if (!chatConversationCache.length) {
+    addTextElement(panel,"p",currentUserIsOwner
+      ? "Aucune conversation pour le moment. Choisissez un logement et votre interlocuteur pour commencer."
+      : "Aucun message pour le moment. Le propriétaire pourra démarrer une conversation depuis son espace.","empty");
+    return;
+  }
+
+  const latestResult = await db.from("chat_messages")
+    .select("conversation_id,body,sender_id,created_at")
+    .in("conversation_id",chatConversationCache.map(item => item.id))
+    .order("created_at",{ascending:false})
+    .limit(250);
+  const latestByConversation = {};
+  (latestResult.data || []).forEach(message => {
+    if (!latestByConversation[message.conversation_id]) latestByConversation[message.conversation_id] = message;
+  });
+  const readResult = await db.from("chat_conversation_reads")
+    .select("conversation_id,last_read_at").eq("user_id",currentUser.id);
+  const reads = Object.fromEntries((readResult.data || []).map(item => [item.conversation_id,item.last_read_at]));
+
+  const list = document.createElement("div");
+  list.className = "chat-conversation-list";
+  chatConversationCache.forEach(conversation => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "chat-conversation-card";
+    const heading = document.createElement("div");
+    heading.className = "chat-card-heading";
+    addTextElement(heading,"strong",chatPropertyNames[conversation.property_id] || "Logement");
+    const latest = latestByConversation[conversation.id];
+    const unread = conversation.last_message_at &&
+      conversation.last_sender_id !== currentUser.id &&
+      (!reads[conversation.id] || new Date(conversation.last_message_at) > new Date(reads[conversation.id]));
+    if (unread) addTextElement(heading,"span","Nouveau","chat-unread-pill");
+    card.appendChild(heading);
+    addTextElement(card,"div",chatPeerLabel(conversation),"chat-peer-label");
+    addTextElement(card,"p",latest
+      ? ((latest.sender_id === currentUser.id ? "Vous : " : "") + latest.body)
+      : "Conversation créée, envoyez votre premier message.","chat-preview");
+    addTextElement(card,"small",latest ? new Date(latest.created_at).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}) : "Aucun message envoyé","chat-date");
+    card.addEventListener("click",() => {
+      activeChatConversationId = conversation.id;
+      renderChatThread(conversation);
+    });
+    list.appendChild(card);
+  });
+  panel.appendChild(list);
+}
+
+async function renderChatThread(conversation) {
+  activeChatConversationId = conversation.id;
+  const panel = $("contentPanel");
+  panel.replaceChildren();
+
+  const top = document.createElement("div");
+  top.className = "chat-thread-top";
+  const back = addTextElement(top,"button","← Conversations","chat-back");
+  back.type = "button";
+  back.addEventListener("click",() => {
+    activeChatConversationId = null;
+    loadMessages();
+  });
+  const title = document.createElement("div");
+  addTextElement(title,"strong",chatPropertyNames[conversation.property_id] || "Logement");
+  addTextElement(title,"small",chatPeerLabel(conversation));
+  top.appendChild(title);
+  panel.appendChild(top);
+
+  const messageArea = document.createElement("div");
+  messageArea.className = "chat-message-area";
+  addTextElement(messageArea,"p","Chargement des messages...","empty");
+  panel.appendChild(messageArea);
+
+  const result = await db.from("chat_messages")
+    .select("id,conversation_id,sender_id,sender_label,body,created_at")
+    .eq("conversation_id",conversation.id)
+    .order("created_at",{ascending:true})
+    .limit(300);
+  messageArea.replaceChildren();
+  if (result.error) {
+    addTextElement(messageArea,"p","Impossible de charger les messages : " + result.error.message,"empty");
+  } else if (!result.data?.length) {
+    addTextElement(messageArea,"p","C'est le début de la conversation. Envoyez votre premier message !","empty");
+  } else {
+    result.data.forEach(message => {
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble " + (message.sender_id === currentUser.id ? "chat-own" : "chat-other");
+      if (message.sender_id !== currentUser.id) addTextElement(bubble,"strong",message.sender_label || "Membre");
+      addTextElement(bubble,"p",message.body);
+      addTextElement(bubble,"small",new Date(message.created_at).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}));
+      messageArea.appendChild(bubble);
+    });
+  }
+
+  const readTime = new Date().toISOString();
+  await db.from("chat_conversation_reads").upsert({
+    conversation_id:conversation.id,
+    user_id:currentUser.id,
+    last_read_at:readTime
+  },{onConflict:"conversation_id,user_id"});
+  refreshChatBadge();
+  messageArea.scrollTop = messageArea.scrollHeight;
+
+  const form = document.createElement("form");
+  form.className = "chat-compose";
+  const input = document.createElement("textarea");
+  input.rows = 2;
+  input.maxLength = 4000;
+  input.placeholder = "Écrire un message...";
+  input.required = true;
+  const send = addTextElement(form,"button","Envoyer","chat-primary");
+  send.type = "submit";
+  form.insertBefore(input,send);
+  form.addEventListener("submit",async event => {
+    event.preventDefault();
+    const body = input.value.trim();
+    if (!body) return;
+    send.disabled = true;
+    const {error} = await db.from("chat_messages").insert({
+      conversation_id:conversation.id,
+      sender_id:currentUser.id,
+      sender_label:currentUserName || "Membre",
+      body
+    });
+    send.disabled = false;
+    if (error) {
+      alert("Impossible d'envoyer le message : " + error.message);
+      return;
+    }
+    await renderChatThread(conversation);
+    await refreshChatBadge();
+  });
+  panel.appendChild(form);
+}
+
 function showModule(module) {
   activeModule = module;
   if (module === "finance") {
@@ -4598,11 +4931,15 @@ function showModule(module) {
     loadRates();
     return;
   }
+  if (module === "messages") {
+    return loadMessages();
+  }
 
   const titles = {
     interventions:"Interventions",
     rates:"Tarifs et propositions",
-    finance:"Finances"
+    finance:"Finances",
+    messages:"Messages"
   };
 
   $("contentTitle").textContent = titles[module] || "PROPILOT";
