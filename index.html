@@ -1165,6 +1165,7 @@ let signupMode = false;
 let currentUser = null;
 let currentUserIsOperations = false;
 let currentUserIsOwner = false;
+let currentUserIsManager = false;
 let currentUserIsAdmin = false;
 let currentUserHasAdmin = false;
 let activeModule = "dashboard";
@@ -1408,6 +1409,8 @@ async function openApp(user) {
     memberships.some(item => item.role === "operations");
   currentUserIsOwner = !currentUserIsAdmin && !currentUserHasAdmin &&
     memberships.some(item => item.role === "owner");
+  currentUserIsManager = !currentUserIsAdmin &&
+    memberships.some(item => item.role === "manager");
   const checkinModuleButton = $("checkinModuleButton");
   if (checkinModuleButton) {
     checkinModuleButton.classList.toggle("hidden",!(
@@ -4636,7 +4639,7 @@ function setupVoiceAssistant() {
 /* MESSAGERIE PRIVÉE PAR LOGEMENT */
 function chatPeerLabel(conversation) {
   if (conversation.peer_type === "operations") {
-    return currentUserIsOwner
+    return (currentUserIsOwner || currentUserIsManager)
       ? "Équipe Audric & Noémie"
       : (chatProfileNames[conversation.owner_user_id] || "Propriétaire");
   }
@@ -4715,7 +4718,7 @@ async function loadMessages() {
     .filter(item => item.peer_type === "provider")
     .flatMap(item => [item.provider_user_id,item.owner_user_id])
     .filter(Boolean))];
-  const [memberContacts,cleaningContacts,interventionContacts] = currentUserIsOwner
+  const [memberContacts,cleaningContacts,interventionContacts] = (currentUserIsOwner || currentUserIsManager)
     ? await Promise.all([
         db.from("property_members").select("property_id,user_id,role").neq("user_id",currentUser.id),
         db.from("cleaning_jobs").select("property_id,assigned_to").not("assigned_to","is",null),
@@ -4759,9 +4762,9 @@ async function renderChatList(contactRows) {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
-  const canStartChat = currentUserIsOwner || currentUserIsOperations || currentUserIsAdmin;
+  const canStartChat = currentUserIsOwner || currentUserIsManager || currentUserIsOperations || currentUserIsAdmin;
   if (canStartChat) {
-    const teamSide = !currentUserIsOwner;
+    const teamSide = currentUserIsOperations || currentUserIsAdmin;
     const createBox = document.createElement("section");
     createBox.className = "chat-create-box";
     addTextElement(createBox,"h4","Nouvelle conversation");
@@ -4805,7 +4808,7 @@ async function renderChatList(contactRows) {
       const choice = teamSide ? "operations" : peerSelect.value;
       const peerType = choice === "operations" ? "operations" : "provider";
       const providerId = peerType === "provider" ? choice : null;
-      const ownerId = currentUserIsOwner ? currentUser.id : chatPropertyOwners[propertyId];
+      const ownerId = (currentUserIsOwner || currentUserIsManager) ? currentUser.id : chatPropertyOwners[propertyId];
       if (!ownerId) {
         alert("Impossible de trouver le propriétaire de ce logement.");
         return;
@@ -4844,7 +4847,7 @@ async function renderChatList(contactRows) {
   }
 
   if (!chatConversationCache.length) {
-    addTextElement(panel,"p",currentUserIsOwner
+    addTextElement(panel,"p",canStartChat
       ? "Aucune conversation pour le moment. Choisissez un logement et votre interlocuteur pour commencer."
       : "Aucun message pour le moment. Le propriétaire pourra démarrer une conversation depuis son espace.","empty");
     return;
