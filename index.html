@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.4.1 | Property Management System</title>
+<title>PROPILOT V2.4.2 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -959,6 +959,10 @@ button { touch-action:manipulation; }
 .chat-bubble strong{display:block;color:var(--green);font-size:10px;margin-bottom:4px}
 .chat-bubble p{margin:0;color:var(--text);font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-bubble small{display:block;margin-top:6px;color:#89948c;font-size:9px;text-align:right}
+.chat-attachment-image{display:block;max-width:min(100%,320px);max-height:320px;object-fit:contain;border-radius:12px;margin:8px 0;cursor:zoom-in}
+.chat-attachment-label{display:inline-flex;align-items:center;gap:6px;position:relative;padding:10px 12px;border:1px solid #d8ded8;border-radius:10px;font-size:13px;cursor:pointer}
+.chat-attachment-input{max-width:180px;font-size:11px}
+.chat-attachment-error{display:block;color:#a33}
 .chat-read-receipt{color:#28633b;font-weight:800}
 .chat-compose{display:flex;align-items:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px}
 .chat-compose textarea{flex:1;resize:vertical;min-height:48px;max-height:130px;margin:0}
@@ -1012,7 +1016,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.1</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.2</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1341,7 +1345,8 @@ function startRealtimeSync() {
 
       if (table === "chat_messages" || table === "chat_conversations") {
         refreshChatBadge();
-        if (activeModule === "messages") scheduleRealtimeRefresh();
+        const senderId = table === "chat_messages" ? payload.new?.sender_id : payload.new?.last_sender_id;
+        if (activeModule === "messages" && senderId !== currentUser?.id) scheduleRealtimeRefresh();
         return;
       }
 
@@ -1412,7 +1417,7 @@ async function openApp(user) {
     db.from("property_members").select("role").eq("user_id",user.id)
   ]);
   currentUserHasAdmin = !platformAdminResult.error && platformAdminResult.data === true;
-  currentUserIsAdmin = !adminResult.error && adminResult.data === true;
+  currentUserIsAdmin = !adminResult.error && adminResult.data === true && modeResult.data === "admin";
   const memberships = membershipResult.data || [];
   currentUserIsOperations = !currentUserIsAdmin &&
     memberships.some(item => item.role === "operations");
@@ -4914,57 +4919,50 @@ async function renderChatThread(conversation) {
   activeChatConversationId = conversation.id;
   const panel = $("contentPanel");
   panel.replaceChildren();
-
   const top = document.createElement("div");
   top.className = "chat-thread-top";
   const back = addTextElement(top,"button","← Conversations","chat-back");
   back.type = "button";
-  back.addEventListener("click",() => {
-    activeChatConversationId = null;
-    loadMessages();
-  });
+  back.addEventListener("click",() => { activeChatConversationId = null; loadMessages(); });
   const title = document.createElement("div");
   addTextElement(title,"strong",chatPropertyNames[conversation.property_id] || "Logement");
   addTextElement(title,"small",chatPeerLabel(conversation));
-  top.appendChild(title);
-  panel.appendChild(top);
-
+  top.appendChild(title); panel.appendChild(top);
   const messageArea = document.createElement("div");
   messageArea.className = "chat-message-area";
   addTextElement(messageArea,"p","Chargement des messages...","empty");
   panel.appendChild(messageArea);
-
   const result = await db.from("chat_messages")
-    .select("id,conversation_id,sender_id,sender_label,body,created_at")
-    .eq("conversation_id",conversation.id)
-    .order("created_at",{ascending:true})
-    .limit(300);
+    .select("id,conversation_id,sender_id,sender_label,body,attachment_path,created_at")
+    .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(300);
   messageArea.replaceChildren();
-  if (result.error) {
-    addTextElement(messageArea,"p","Impossible de charger les messages : " + result.error.message,"empty");
-  } else if (!result.data?.length) {
-    addTextElement(messageArea,"p","C'est le début de la conversation. Envoyez votre premier message !","empty");
-  } else {
-    result.data.forEach(message => {
+  if (result.error) addTextElement(messageArea,"p","Impossible de charger les messages : " + result.error.message,"empty");
+  else if (!result.data?.length) addTextElement(messageArea,"p","C'est le début de la conversation. Envoyez votre premier message !","empty");
+  else {
+    for (const message of result.data) {
       const bubble = document.createElement("div");
       bubble.className = "chat-bubble " + (message.sender_id === currentUser.id ? "chat-own" : "chat-other");
       if (message.sender_id !== currentUser.id) addTextElement(bubble,"strong",message.sender_label || "Membre");
-      addTextElement(bubble,"p",message.body);
+      if (message.body) addTextElement(bubble,"p",message.body);
+      if (message.attachment_path) {
+        const {data:signedData,error:signedError} = await db.storage.from("propilot-private").createSignedUrl(message.attachment_path,3600);
+        if (!signedError && signedData?.signedUrl) {
+          const image = document.createElement("img");
+          image.src = signedData.signedUrl; image.alt = "Photo envoyée dans la conversation";
+          image.loading = "lazy"; image.className = "chat-attachment-image";
+          image.addEventListener("click",() => window.open(signedData.signedUrl,"_blank","noopener"));
+          bubble.appendChild(image);
+        } else addTextElement(bubble,"small","Photo indisponible","chat-attachment-error");
+      }
       addTextElement(bubble,"small",new Date(message.created_at).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}));
       messageArea.appendChild(bubble);
-    });
+    }
   }
-
-  const readTime = new Date().toISOString();
   const markReadResult = await db.from("chat_conversation_reads").upsert({
-    conversation_id:conversation.id,
-    user_id:currentUser.id,
-    last_read_at:readTime
+    conversation_id:conversation.id,user_id:currentUser.id,last_read_at:new Date().toISOString()
   },{onConflict:"conversation_id,user_id"});
   if (markReadResult.error) console.warn("Impossible de mettre à jour le statut de lecture :",markReadResult.error);
-
-  const receiptResult = await db.from("chat_conversation_reads")
-    .select("user_id,last_read_at").eq("conversation_id",conversation.id);
+  const receiptResult = await db.from("chat_conversation_reads").select("user_id,last_read_at").eq("conversation_id",conversation.id);
   const receipts = receiptResult.data || [];
   let counterpartReceipts = [];
   if (conversation.peer_type === "operations") {
@@ -4972,57 +4970,52 @@ async function renderChatThread(conversation) {
       ? receipts.filter(item => item.user_id !== currentUser.id)
       : receipts.filter(item => item.user_id === conversation.owner_user_id);
   } else {
-    const counterpartId = currentUser.id === conversation.owner_user_id
-      ? conversation.provider_user_id
-      : conversation.owner_user_id;
+    const counterpartId = currentUser.id === conversation.owner_user_id ? conversation.provider_user_id : conversation.owner_user_id;
     counterpartReceipts = receipts.filter(item => item.user_id === counterpartId);
   }
   const counterpartReadAt = counterpartReceipts.map(item => item.last_read_at).filter(Boolean).sort().pop();
-  if (result.data?.length) {
-    [...messageArea.children].forEach((bubble,index) => {
-      const message = result.data[index];
-      if (!message || message.sender_id !== currentUser.id) return;
-      if (counterpartReadAt && new Date(counterpartReadAt) >= new Date(message.created_at)) {
-        const receipt = document.createElement("span");
-        receipt.className = "chat-read-receipt";
-        receipt.textContent = " · Lu";
-        const time = bubble.querySelector("small");
-        if (time) time.appendChild(receipt);
-      }
-    });
-  }
-  refreshChatBadge();
-  messageArea.scrollTop = messageArea.scrollHeight;
-
-  const form = document.createElement("form");
-  form.className = "chat-compose";
-  const input = document.createElement("textarea");
-  input.rows = 2;
-  input.maxLength = 4000;
-  input.placeholder = "Écrire un message...";
-  input.required = true;
-  const send = addTextElement(form,"button","Envoyer","chat-primary");
-  send.type = "submit";
-  form.insertBefore(input,send);
+  if (result.data?.length) [...messageArea.children].forEach((bubble,index) => {
+    const message = result.data[index];
+    if (message?.sender_id === currentUser.id && counterpartReadAt && new Date(counterpartReadAt) >= new Date(message.created_at)) {
+      const receipt = document.createElement("span"); receipt.className = "chat-read-receipt"; receipt.textContent = " · Lu";
+      const time = bubble.querySelector("small"); if (time) time.appendChild(receipt);
+    }
+  });
+  refreshChatBadge(); messageArea.scrollTop = messageArea.scrollHeight;
+  const form = document.createElement("form"); form.className = "chat-compose";
+  const input = document.createElement("textarea"); input.rows = 2; input.maxLength = 4000; input.placeholder = "Écrire un message...";
+  const attachmentInput = document.createElement("input"); attachmentInput.type = "file"; attachmentInput.accept = "image/*";
+  attachmentInput.className = "chat-attachment-input"; attachmentInput.setAttribute("aria-label","Ajouter une photo");
+  const send = addTextElement(form,"button","Envoyer","chat-primary"); send.type = "submit";
+  const attachmentLabel = addTextElement(form,"label","📷 Ajouter une photo","chat-attachment-label");
+  attachmentLabel.appendChild(attachmentInput); form.insertBefore(input,send); form.insertBefore(attachmentLabel,send);
   form.addEventListener("submit",async event => {
     event.preventDefault();
-    const body = input.value.trim();
-    if (!body) return;
-    send.disabled = true;
-    const {error} = await db.from("chat_messages").insert({
-      conversation_id:conversation.id,
-      sender_id:currentUser.id,
-      sender_label:currentUserName || "Membre",
-      body
-    });
-    send.disabled = false;
-    if (error) {
-      alert("Impossible d'envoyer le message : " + error.message);
-      return;
-    }
-    await notifyChatMessage(conversation.id);
-    await renderChatThread(conversation);
-    await refreshChatBadge();
+    const body = input.value.trim(), file = attachmentInput.files?.[0] || null;
+    if (!body && !file) return;
+    if (file && !file.type.startsWith("image/")) { alert("Choisissez un fichier image."); return; }
+    if (file && file.size > 10 * 1024 * 1024) { alert("La photo doit faire 10 Mo maximum."); return; }
+    send.disabled = true; send.textContent = "Envoi...";
+    let attachmentPath = null;
+    try {
+      if (file) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100) || "photo";
+        attachmentPath = conversation.property_id + "/chat/" + conversation.id + "/" + crypto.randomUUID() + "-" + safeName;
+        const {error:uploadError} = await db.storage.from("propilot-private").upload(attachmentPath,file,{contentType:file.type,upsert:false});
+        if (uploadError) throw uploadError;
+      }
+      const {error} = await db.from("chat_messages").insert({
+        conversation_id:conversation.id,sender_id:currentUser.id,sender_label:currentUserName || "Membre",
+        body:body || (file ? "Photo envoyée" : ""),attachment_path:attachmentPath
+      });
+      if (error) {
+        if (attachmentPath) await db.storage.from("propilot-private").remove([attachmentPath]);
+        throw error;
+      }
+      input.value = ""; attachmentInput.value = "";
+      await notifyChatMessage(conversation.id); await renderChatThread(conversation); await refreshChatBadge();
+    } catch (error) { alert("Impossible d'envoyer le message : " + (error.message || error)); }
+    finally { send.disabled = false; send.textContent = "Envoyer"; }
   });
   panel.appendChild(form);
 }
