@@ -4723,11 +4723,11 @@ async function loadMessages() {
     return;
   }
   activeChatConversationId = null;
-  renderChatList(contactResult.data || []);
+  await renderChatList(contactResult.data || []);
   refreshChatBadge();
 }
 
-function renderChatList(contactRows) {
+async function renderChatList(contactRows) {
   const panel = $("contentPanel");
   panel.replaceChildren();
 
