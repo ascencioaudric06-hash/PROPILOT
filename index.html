@@ -4701,7 +4701,7 @@ async function refreshChatBadge() {
     .filter(row => row.last_message_at)
     .map(async row => {
       let query = db.from("chat_messages").select("id",{count:"exact",head:true})
-        .eq("conversation_id",row.id).neq("sender_id",currentUser.id);
+        .eq("conversation_id",row.id).or(`sender_id.neq.${currentUser.id},and(sender_id.eq.${currentUser.id},sender_label.eq.Propriétaire)`);
       if (reads[row.id]) query = query.gt("created_at",reads[row.id]);
       const result = await query;
       return result.error ? 0 : (result.count || 0);
@@ -4880,7 +4880,7 @@ async function renderChatList(contactRows) {
   }
 
   const latestResult = await db.from("chat_messages")
-    .select("conversation_id,body,sender_id,created_at")
+    .select("conversation_id,body,sender_id,sender_label,created_at")
     .in("conversation_id",chatConversationCache.map(item => item.id))
     .order("created_at",{ascending:false})
     .limit(250);
@@ -4903,7 +4903,7 @@ async function renderChatList(contactRows) {
     addTextElement(heading,"strong",chatPropertyNames[conversation.property_id] || "Logement");
     const latest = latestByConversation[conversation.id];
     const unread = conversation.last_message_at &&
-      conversation.last_sender_id !== currentUser.id &&
+      (conversation.last_sender_id !== currentUser.id || (currentUserIsOperations && latest?.sender_id === currentUser.id && latest?.sender_label === "Propriétaire")) &&
       (!reads[conversation.id] || new Date(conversation.last_message_at) > new Date(reads[conversation.id]));
     if (unread) addTextElement(heading,"span","Nouveau","chat-unread-pill");
     card.appendChild(heading);
@@ -4964,10 +4964,12 @@ async function renderChatThread(conversation) {
       messageArea.appendChild(bubble);
     }
   }
-  const markReadResult = await db.from("chat_conversation_reads").upsert({
-    conversation_id:conversation.id,user_id:currentUser.id,last_read_at:new Date().toISOString()
-  },{onConflict:"conversation_id,user_id"});
-  if (markReadResult.error) console.warn("Impossible de mettre à jour le statut de lecture :",markReadResult.error);
+  if (!currentUserIsAdmin) {
+    const markReadResult = await db.from("chat_conversation_reads").upsert({
+      conversation_id:conversation.id,user_id:currentUser.id,last_read_at:new Date().toISOString()
+    },{onConflict:"conversation_id,user_id"});
+    if (markReadResult.error) console.warn("Impossible de mettre à jour le statut de lecture :",markReadResult.error);
+  }
   const receiptResult = await db.from("chat_conversation_reads").select("user_id,last_read_at").eq("conversation_id",conversation.id);
   const receipts = receiptResult.data || [];
   let counterpartReceipts = [];
@@ -5013,7 +5015,7 @@ async function renderChatThread(conversation) {
         if (uploadError) throw uploadError;
       }
       const {error} = await db.from("chat_messages").insert({
-        conversation_id:conversation.id,sender_id:currentUser.id,sender_label:currentUserName || "Membre",
+        conversation_id:conversation.id,sender_id:currentUser.id,sender_label:currentUserIsAdmin ? "Propriétaire" : (currentUserName || "Membre"),
         body:body || (file ? "Photo envoyée" : ""),attachment_path:attachmentPath
       });
       if (error) {
