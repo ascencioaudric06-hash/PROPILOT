@@ -4701,7 +4701,10 @@ async function refreshChatBadge() {
     .filter(row => row.last_message_at)
     .map(async row => {
       let query = db.from("chat_messages").select("id",{count:"exact",head:true})
-        .eq("conversation_id",row.id).or(`sender_id.neq.${currentUser.id},and(sender_id.eq.${currentUser.id},sender_label.eq.Propriétaire)`);
+        .eq("conversation_id",row.id);
+      query = currentUserIsOperations
+        ? query.or(`sender_id.neq.${currentUser.id},and(sender_id.eq.${currentUser.id},sender_label.eq.Propriétaire)`)
+        : query.neq("sender_id",currentUser.id);
       if (reads[row.id]) query = query.gt("created_at",reads[row.id]);
       const result = await query;
       return result.error ? 0 : (result.count || 0);
