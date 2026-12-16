@@ -4353,7 +4353,7 @@ async function loadFinance() {
     const serviceGroups = new Map();
     propertyEntries.forEach(entry => {
       const serviceName = entry.title || "Prestation";
-      const serviceKey = serviceName.trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");
+      const serviceKey = serviceName.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");
       if (!serviceGroups.has(serviceKey)) serviceGroups.set(serviceKey,{name:serviceName,entries:[]});
       serviceGroups.get(serviceKey).entries.push(entry);
     });
