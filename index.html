@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.4.6 | Property Management System</title>
+<title>PROPILOT V2.4.7 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1016,7 +1016,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.6</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.7</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3131,7 +3131,7 @@ async function loadCleaningTasks(job,taskArea) {
 
   const {data:tasks,error} = await db
     .from("cleaning_tasks")
-    .select("job_id,category,label,is_required,is_completed,completed_by,completed_at,sort_order")
+    .select("id,job_id,category,label,is_required,is_completed,completed_by,completed_at,sort_order")
     .eq("job_id",job.id)
     .order("sort_order",{ascending:true});
 
@@ -3204,21 +3204,21 @@ async function loadCleaningTasks(job,taskArea) {
       checkbox.disabled = true;
       const checked = checkbox.checked;
 
-      const {error:updateError} = await db
+      const {data:updatedTask,error:updateError} = await db
         .from("cleaning_tasks")
         .update({
           is_completed:checked,
           completed_by:checked ? currentUser.id : null,
           completed_at:checked ? new Date().toISOString() : null
         })
-        .eq("job_id",job.id)
-        .eq("category",task.category)
-        .eq("label",task.label);
+        .eq("id",task.id)
+        .select("id,is_completed")
+        .maybeSingle();
 
-      if (updateError) {
+      if (updateError || !updatedTask || updatedTask.is_completed !== checked) {
         checkbox.checked = !checked;
-        alert("Impossible d'enregistrer cette tâche : " + updateError.message);
         checkbox.disabled = false;
+        alert("Impossible d'enregistrer cette tâche : " + (updateError?.message || "aucune ligne correspondante n'a été modifiée. Vérifiez les droits d'accès à la checklist."));
         return;
       }
 
