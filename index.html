@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.4.8 | Property Management System</title>
+<title>PROPILOT V2.4.9 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1016,7 +1016,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.8</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.4.9</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1183,6 +1183,7 @@ let realtimeChannel = null;
 let realtimeRefreshTimer = null;
 let realtimeRefreshPending = false;
 let cleaningTaskWriteInProgress = false;
+let interventionTaskWriteInProgress = false;
 let selectedCleaningStatus = "pending";
 let calendarMonth = new Date();
 let calendarEvents = [];
@@ -1337,7 +1338,7 @@ function startRealtimeSync() {
       schema: "public",
       table
     }, payload => {
-      if (table === "cleaning_tasks" && cleaningTaskWriteInProgress) return;
+      if ((table === "cleaning_tasks" && cleaningTaskWriteInProgress) || (table === "intervention_tasks" && interventionTaskWriteInProgress)) return;
       if (table === "chat_conversation_reads") {
         refreshChatBadge();
         const readerId = payload.new?.user_id || payload.old?.user_id;
@@ -3685,18 +3686,29 @@ function renderInterventions() {
           if (!currentUserIsOperations || canOperateAssigned) checkbox.addEventListener("change",async () => {
             checkbox.disabled = true;
             const checked = checkbox.checked;
-            const {error} = await db.from("intervention_tasks").update({
-              is_completed:checked,
-              completed_by:checked ? currentUser.id : null,
-              completed_at:checked ? new Date().toISOString() : null
-            }).eq("id",task.id);
-            if (error) {
+            interventionTaskWriteInProgress = true;
+            try {
+              const {data:updatedTask,error} = await db.from("intervention_tasks").update({
+                is_completed:checked,
+                completed_by:checked ? currentUser.id : null,
+                completed_at:checked ? new Date().toISOString() : null
+              }).eq("id",task.id).select("id,is_completed").maybeSingle();
+
+              if (error || !updatedTask || updatedTask.is_completed !== checked) {
+                checkbox.checked = !checked;
+                checkbox.disabled = false;
+                alert("Impossible d'enregistrer la tâche : " + (error?.message || "aucune ligne modifiée. Vérifiez les droits d'accès à cette checklist."));
+                return;
+              }
+
+              await loadInterventions();
+            } catch (error) {
               checkbox.checked = !checked;
               checkbox.disabled = false;
-              alert("Impossible d'enregistrer la tâche : " + error.message);
-              return;
+              alert("Erreur pendant l'enregistrement de la tâche : " + (error?.message || error));
+            } finally {
+              interventionTaskWriteInProgress = false;
             }
-            await loadInterventions();
           });
         });
       }
