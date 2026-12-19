@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.5.2 | Property Management System</title>
+<title>PROPILOT V2.5.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1016,7 +1016,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.3</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3088,19 +3088,21 @@ async function renderAttachmentSection(parent,options) {
     input.addEventListener("change",async()=>{
       const files=Array.from(input.files||[]);if(!files.length)return;
       input.disabled=true;status.textContent="Envoi des photos...";
+      const uploadErrors=[];
       for(const file of files){
-        if(!file.type.startsWith("image/")){status.textContent="Un fichier sélectionné n'est pas une image.";continue;}
-        if(file.size>15*1024*1024){status.textContent="Une photo dépasse la limite de 15 Mo.";continue;}
+        if(!file.type.startsWith("image/")){uploadErrors.push("Un fichier sélectionné n'est pas une image.");continue;}
+        if(file.size>15*1024*1024){uploadErrors.push("Une photo dépasse la limite de 15 Mo.");continue;}
         const extension=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
         const randomId=window.crypto?.randomUUID?window.crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
         const path=options.propertyId+"/"+options.parentField.replace("_id","")+"/"+options.parentId+"/"+options.category+"/"+randomId+"."+extension;
         const {error:uploadError}=await db.storage.from("propilot-private").upload(path,file,{contentType:file.type||"image/jpeg",upsert:false});
-        if(uploadError){status.textContent="Envoi impossible : "+uploadError.message;continue;}
+        if(uploadError){uploadErrors.push("Envoi impossible : "+uploadError.message);continue;}
         const attachment={property_id:options.propertyId,[options.parentField]:options.parentId,category:options.category,storage_path:path,uploaded_by:currentUser.id};
         const {error:recordError}=await db.from("property_attachments").insert(attachment);
-        if(recordError){await db.storage.from("propilot-private").remove([path]);status.textContent="Photo envoyée mais rattachement impossible : "+recordError.message;}
+        if(recordError){await db.storage.from("propilot-private").remove([path]);uploadErrors.push("Photo envoyée mais rattachement impossible : "+recordError.message);}
       }
       input.value="";input.disabled=!options.canUpload;await loadPhotos();
+      if(uploadErrors.length)status.textContent=uploadErrors.join(" ");
     });
   }
   await loadPhotos();
