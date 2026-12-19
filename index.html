@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.5.3 | Property Management System</title>
+<title>PROPILOT V2.5.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1016,7 +1016,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.3</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.4</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3610,11 +3610,8 @@ function renderInterventions() {
       addTextElement(actions,"p","Le démarrage sera disponible dès que le propriétaire et l’intervenant auront accepté le même prix.","price-status");
     }
     if (job.status === "in_progress") {
-      const tasks = interventionTasks[job.id] || [];
-      const requiredDone = tasks.filter(x => x.is_required).every(x => x.is_completed);
       interventionButton(actions,"Terminer l'intervention","finish-action",async event => {
-        if (!requiredDone) { alert("Terminez d'abord toutes les tâches obligatoires de la checklist."); return; }
-        if (!confirm("Confirmer la fin ? ProPilot va créer et archiver le compte rendu PDF avant de verrouiller l'intervention.")) return;
+        if (!confirm("Confirmer la fin ? Les tâches non cochées resteront indiquées comme non réalisées. ProPilot va créer et archiver le compte rendu PDF avant de verrouiller l'intervention.")) return;
         const button=event.currentTarget;button.disabled=true;button.textContent="Création du rapport PDF...";
         try{await createMissionReport({kind:"intervention",job});}
         catch(err){alert("L'intervention reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent="Terminer l'intervention";return;}
