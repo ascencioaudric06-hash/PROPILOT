@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.5.7 | Property Management System</title>
+<title>PROPILOT V2.5.8 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1016,7 +1016,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.8</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2120,6 +2120,7 @@ function showBookingForm(container) {
   container.replaceChildren();
 
   const form = document.createElement("form");
+  form.noValidate = true;
   form.style.cssText = "background:white;border:1px solid #e7e9e3;border-radius:12px;padding:15px;margin:12px 0;";
 
   addTextElement(form,"h3","Nouvelle réservation");
@@ -2149,7 +2150,7 @@ function showBookingForm(container) {
   const guest = document.createElement("input");
   guest.type = "text";
   guest.placeholder = "Nom du client";
-  guest.required = true;
+  guest.required = false;
   field("Nom du client",guest);
 
   const arrival = document.createElement("input");
@@ -2211,9 +2212,17 @@ function showBookingForm(container) {
 
   form.appendChild(actions);
 
-  form.addEventListener("submit",async event => {
-    event.preventDefault();
+  let bookingSaveInProgress = false;
+
+  async function saveBooking() {
+    if (bookingSaveInProgress) return;
     message.textContent = "";
+
+    if (!property.value || !arrival.value || !departure.value) {
+      message.textContent = "Sélectionnez une propriété et renseignez les dates d'arrivée et de départ.";
+      message.className = "form-message error";
+      return;
+    }
 
     if (departure.value <= arrival.value) {
       message.textContent = "La date de départ doit être après la date d'arrivée.";
@@ -2221,34 +2230,47 @@ function showBookingForm(container) {
       return;
     }
 
+    bookingSaveInProgress = true;
     save.disabled = true;
     save.textContent = "Enregistrement...";
 
-    const {error} = await db.from("bookings").insert({
-      property_id: property.value,
-      accommodation_type: accommodation.value,
-      guest_label: guest.value.trim(),
-      arrival_date: arrival.value,
-      arrival_time: arrivalTime.value,
-      departure_date: departure.value,
-      departure_time: departureTime.value,
-      source: source.value,
-      status: status.value,
-      note: note.value.trim() || null,
-      created_by: currentUser.id
-    });
+    try {
+      const {error} = await db.from("bookings").insert({
+        property_id: property.value,
+        accommodation_type: accommodation.value,
+        guest_label: guest.value.trim(),
+        arrival_date: arrival.value,
+        arrival_time: arrivalTime.value,
+        departure_date: departure.value,
+        departure_time: departureTime.value,
+        source: source.value,
+        status: status.value,
+        note: note.value.trim() || null,
+        created_by: currentUser.id
+      });
 
-    if (error) {
-      message.textContent = "Erreur : " + error.message;
+      if (error) throw error;
+
+      container.replaceChildren();
+      alert("Réservation enregistrée !");
+      await loadCalendarEvents();
+    } catch (error) {
+      message.textContent = "Impossible d'enregistrer la réservation : " + (error.message || "Erreur inconnue.");
       message.className = "form-message error";
+      bookingSaveInProgress = false;
       save.disabled = false;
       save.textContent = "Enregistrer";
-      return;
     }
+  }
 
-    container.replaceChildren();
-    alert("Réservation enregistrée !");
-    await loadCalendarEvents();
+  save.addEventListener("click",event => {
+    event.preventDefault();
+    saveBooking();
+  });
+
+  form.addEventListener("submit",event => {
+    event.preventDefault();
+    saveBooking();
   });
 
   container.appendChild(form);
