@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.5.9 | Property Management System</title>
+<title>PROPILOT V2.6.1 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -752,7 +752,7 @@ main {
 .media-section p{margin:4px 0 9px;color:var(--muted);font-size:11px;line-height:1.45}
 .media-upload{display:block;width:100%;margin:8px 0;padding:10px;border:1px dashed #b9c5bb;border-radius:9px;background:#fafbf9;color:var(--green);font-size:12px}
 .media-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
-.media-gallery img{width:100%;height:130px;object-fit:cover;border-radius:9px;border:1px solid var(--border)}
+.media-gallery img{display:block;width:100%;height:130px;object-fit:cover;border-radius:9px;border:1px solid var(--border);background:#f1f3ef}.media-gallery a{display:block;min-width:0}
 .media-date{display:block;font-size:10px;color:var(--muted);margin-top:3px}
 .media-delete{display:block;width:100%;margin-top:5px;border:0;border-radius:7px;padding:7px 9px;background:#f8e7e1;color:#9b4e39;font-size:11px;font-weight:700}
 .media-notes{width:100%;min-height:74px;padding:10px;border:1px solid var(--border);border-radius:9px;font:inherit;font-size:12px;resize:vertical}
@@ -1017,7 +1017,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.9</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.1</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2532,13 +2532,35 @@ function missionPdfSection(doc,title,y){
  doc.setFont("helvetica","bold");doc.setFontSize(10);doc.setTextColor(255,255,255);doc.text(title,19,y+1);return y+12;
 }
 async function missionPhotoData(path){
- const {data,error}=await db.storage.from("propilot-private").createSignedUrl(path,3600);if(error||!data?.signedUrl)throw new Error("Photo inaccessible");
- const response=await fetch(data.signedUrl);if(!response.ok)throw new Error("Photo inaccessible");const blob=await response.blob();const url=URL.createObjectURL(blob);
- try{const img=new Image();img.src=url;await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;});
- const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");
- c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
- c.getContext("2d").drawImage(img,0,0,c.width,c.height);return {data:c.toDataURL("image/jpeg",.76),ratio:c.height/c.width};
- }finally{URL.revokeObjectURL(url);}
+ const {data,error}=await db.storage.from("propilot-private").createSignedUrl(path,3600);
+ if(error||!data?.signedUrl)throw new Error("Lien de la photo indisponible");
+ const response=await fetch(data.signedUrl);
+ if(!response.ok)throw new Error("Téléchargement de la photo impossible ("+response.status+")");
+ const blob=await response.blob();
+ const url=URL.createObjectURL(blob);
+ let img=null,canvas=null;
+ try{
+  img=new Image();
+  img.decoding="async";
+  img.src=url;
+  await img.decode();
+  const maxDimension=900;
+  const scale=Math.min(1,maxDimension/Math.max(img.naturalWidth,img.naturalHeight));
+  canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)throw new Error("Mémoire image indisponible");
+  ctx.fillStyle="#ffffff";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const result={data:canvas.toDataURL("image/jpeg",0.52),ratio:canvas.height/canvas.width};
+  return result;
+ }finally{
+  if(canvas){canvas.width=0;canvas.height=0;}
+  if(img)img.src="";
+  URL.revokeObjectURL(url);
+ }
 }
 async function buildMissionPdf(o){
  const JsPDF=await ensureMissionPdfLibrary(),doc=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"}),j=o.job;
@@ -2559,7 +2581,7 @@ async function buildMissionPdf(o){
  if(!photos.length)missionPdfText(doc,"Aucune photo jointe à cette prestation.",18,y);
  for(const p of photos){try{const im=await missionPhotoData(p.storage_path),w=176,h=Math.min(100,w*im.ratio);if(y+h+18>282){doc.addPage();y=18;}
  y=missionPdfText(doc,(p.label||"Photo")+" · "+new Date(p.created_at).toLocaleString("fr-FR"),18,y,178,9);doc.addImage(im.data,"JPEG",18,y,w,h,undefined,"FAST");y+=h+9;
- }catch(e){y=missionPdfText(doc,"Photo non intégrée : "+(p.label||"pièce jointe"),18,y);}}
+ }catch(e){throw new Error("PDF interrompu : impossible d'intégrer « "+(p.label||"photo")+" ». "+(e?.message||"Erreur inconnue")+". Aucune photo ne sera volontairement ignorée.");}}
  const pages=doc.getNumberOfPages();for(let n=1;n<=pages;n++){doc.setPage(n);doc.setDrawColor(220,224,216);doc.line(15,286,195,286);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(120,130,123);doc.text("ProPilot · Rapport de prestation",15,292);doc.text(n+" / "+pages,195,292,{align:"right"});}
  return doc.output("blob");
 }
@@ -3097,11 +3119,21 @@ async function renderAttachmentSection(parent,options) {
     if(!data||!data.length){status.textContent="Aucune photo ajoutée pour le moment.";return;}
     status.textContent=data.length+" photo(s) enregistrée(s).";
     for(const attachment of data){
-      const {data:signed,error:signedError}=await db.storage.from("propilot-private").createSignedUrl(attachment.storage_path,3600);
-      if(signedError||!signed?.signedUrl)continue;
+      const {data:original,error:originalError}=await db.storage.from("propilot-private").createSignedUrl(attachment.storage_path,3600);
+      if(originalError||!original?.signedUrl)continue;
+      const {data:thumbnail}=await db.storage.from("propilot-private").createSignedUrl(
+        attachment.storage_path,3600,
+        {transform:{width:480,height:480,resize:"cover",quality:45}}
+      );
       const figure=document.createElement("figure");figure.style.margin="0";
-      const image=document.createElement("img");image.src=signed.signedUrl;image.alt=options.title;image.loading="lazy";
-      figure.appendChild(image);
+      const link=document.createElement("a");
+      link.href=original.signedUrl;link.target="_blank";link.rel="noopener noreferrer";
+      const image=document.createElement("img");
+      image.src=thumbnail?.signedUrl||original.signedUrl;
+      image.alt=options.title;image.loading="lazy";image.decoding="async";
+      image.fetchPriority="low";
+      if(thumbnail?.signedUrl)image.onerror=()=>{image.onerror=null;image.src=original.signedUrl;};
+      link.appendChild(image);figure.appendChild(link);
       addTextElement(figure,"small",new Date(attachment.created_at).toLocaleString("fr-FR"),"media-date");
       if(options.canUpload){
         const remove=addTextElement(figure,"button","Supprimer cette photo","media-delete");remove.type="button";
