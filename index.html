@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.6.1 | Property Management System</title>
+<title>PROPILOT V2.6.2 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1017,7 +1017,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.1</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.2</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3101,26 +3101,38 @@ function renderCleaning(missionType = "cleaning") {
 
 
 async function renderAttachmentSection(parent,options) {
-  const section=document.createElement("section");
-  section.className="media-section";
-  addTextElement(section,"h5",options.title);
+  // Dossier replié par défaut : aucune URL signée ni miniature n'est chargée
+  // tant que l'utilisateur n'ouvre pas explicitement la rubrique.
+  const section=document.createElement("details");
+  section.className="media-section media-folder";
+  const summary=document.createElement("summary");
+  summary.className="media-folder-summary";
+  addTextElement(summary,"span",options.title);
+  section.appendChild(summary);
+
+  const content=document.createElement("div");
+  content.className="media-folder-content";
+  section.appendChild(content);
+
   const input=document.createElement("input");
   input.type="file";input.accept="image/*";input.multiple=true;input.className="media-upload";
   input.disabled=!options.canUpload;input.setAttribute("aria-label",options.title);
   const gallery=document.createElement("div");gallery.className="media-gallery";
-  const status=addTextElement(section,"p","Chargement des photos...","cleaning-meta");
-  if(options.canUpload)section.appendChild(input);
-  section.appendChild(gallery);parent.appendChild(section);
-  const loadPhotos=async()=>{
-    const {data,error}=await db.from("property_attachments").select("id,storage_path,created_at")
-      .eq(options.parentField,options.parentId).eq("category",options.category).order("created_at",{ascending:true});
-    gallery.replaceChildren();
-    if(error){status.textContent="Photos indisponibles : "+error.message;return;}
-    if(!data||!data.length){status.textContent="Aucune photo ajoutée pour le moment.";return;}
-    status.textContent=data.length+" photo(s) enregistrée(s).";
-    for(const attachment of data){
+  const status=addTextElement(content,"p","Ouvrez ce dossier pour charger les photos.","cleaning-meta");
+  if(options.canUpload)content.appendChild(input);
+  content.appendChild(gallery);
+  parent.appendChild(section);
+
+  let attachments=[],shown=0,loaded=false,loading=false,moreButton=null;
+  const pageSize=6;
+  const renderNextBatch=async()=>{
+    if(loading)return;
+    loading=true;
+    if(moreButton){moreButton.disabled=true;moreButton.textContent="Chargement...";}
+    const batch=attachments.slice(shown,shown+pageSize);
+    for(const attachment of batch){
       const {data:original,error:originalError}=await db.storage.from("propilot-private").createSignedUrl(attachment.storage_path,3600);
-      if(originalError||!original?.signedUrl)continue;
+      if(originalError||!original?.signedUrl){shown++;continue;}
       const {data:thumbnail}=await db.storage.from("propilot-private").createSignedUrl(
         attachment.storage_path,3600,
         {transform:{width:480,height:480,resize:"cover",quality:45}}
@@ -3130,8 +3142,7 @@ async function renderAttachmentSection(parent,options) {
       link.href=original.signedUrl;link.target="_blank";link.rel="noopener noreferrer";
       const image=document.createElement("img");
       image.src=thumbnail?.signedUrl||original.signedUrl;
-      image.alt=options.title;image.loading="lazy";image.decoding="async";
-      image.fetchPriority="low";
+      image.alt=options.title;image.loading="lazy";image.decoding="async";image.fetchPriority="low";
       if(thumbnail?.signedUrl)image.onerror=()=>{image.onerror=null;image.src=original.signedUrl;};
       link.appendChild(image);figure.appendChild(link);
       addTextElement(figure,"small",new Date(attachment.created_at).toLocaleString("fr-FR"),"media-date");
@@ -3146,13 +3157,40 @@ async function renderAttachmentSection(parent,options) {
             remove.disabled=false;remove.textContent="Supprimer cette photo";return;
           }
           const {error:storageError}=await db.storage.from("propilot-private").remove([attachment.storage_path]);
-          await loadPhotos();
           if(storageError)status.textContent="Photo retirée de la mission, mais le fichier n'a pas pu être nettoyé du stockage : "+storageError.message;
+          attachments=attachments.filter(item=>item.id!==attachment.id);
+          figure.remove();shown=Math.max(0,shown-1);
+          status.textContent=attachments.length+" photo(s) enregistrée(s).";
+          if(moreButton&&shown>=attachments.length)moreButton.remove();
         });
       }
-      gallery.appendChild(figure);
+      gallery.appendChild(figure);shown++;
     }
+    status.textContent=attachments.length+" photo(s) enregistrée(s) · "+Math.min(shown,attachments.length)+" affichée(s).";
+    if(shown<attachments.length){
+      if(!moreButton){
+        moreButton=addTextElement(content,"button","Afficher les 6 photos suivantes","media-save");
+        moreButton.type="button";
+        moreButton.addEventListener("click",renderNextBatch);
+      }
+      moreButton.disabled=false;moreButton.textContent="Afficher les "+Math.min(pageSize,attachments.length-shown)+" photos suivantes";
+    }else if(moreButton){moreButton.remove();moreButton=null;}
+    loading=false;
   };
+  const loadPhotos=async(force=false)=>{
+    if(loading)return;
+    if(loaded&&!force)return;
+    loading=true;status.textContent="Chargement de la liste des photos...";
+    const {data,error}=await db.from("property_attachments").select("id,storage_path,created_at")
+      .eq(options.parentField,options.parentId).eq("category",options.category).order("created_at",{ascending:true});
+    if(error){status.textContent="Photos indisponibles : "+error.message;loading=false;return;}
+    attachments=data||[];shown=0;gallery.replaceChildren();
+    if(moreButton){moreButton.remove();moreButton=null;}
+    loaded=true;loading=false;
+    if(!attachments.length){status.textContent="Aucune photo ajoutée pour le moment.";return;}
+    await renderNextBatch();
+  };
+  section.addEventListener("toggle",()=>{if(section.open&&!loaded)loadPhotos();});
   if(options.canUpload){
     input.addEventListener("change",async()=>{
       const files=Array.from(input.files||[]);if(!files.length)return;
@@ -3170,11 +3208,11 @@ async function renderAttachmentSection(parent,options) {
         const {error:recordError}=await db.from("property_attachments").insert(attachment);
         if(recordError){await db.storage.from("propilot-private").remove([path]);uploadErrors.push("Photo envoyée mais rattachement impossible : "+recordError.message);}
       }
-      input.value="";input.disabled=!options.canUpload;await loadPhotos();
+      input.value="";input.disabled=!options.canUpload;
+      if(section.open)await loadPhotos(true);
       if(uploadErrors.length)status.textContent=uploadErrors.join(" ");
     });
   }
-  await loadPhotos();
 }
 function renderCheckinReport(parent,event){
   const section=document.createElement("section");section.className="media-section";
