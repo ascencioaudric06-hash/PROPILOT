@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.5.8 | Property Management System</title>
+<title>PROPILOT V2.5.9 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -754,6 +754,7 @@ main {
 .media-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .media-gallery img{width:100%;height:130px;object-fit:cover;border-radius:9px;border:1px solid var(--border)}
 .media-date{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.media-delete{display:block;width:100%;margin-top:5px;border:0;border-radius:7px;padding:7px 9px;background:#f8e7e1;color:#9b4e39;font-size:11px;font-weight:700}
 .media-notes{width:100%;min-height:74px;padding:10px;border:1px solid var(--border);border-radius:9px;font:inherit;font-size:12px;resize:vertical}
 .media-save{margin-top:7px;border:0;border-radius:8px;padding:9px 12px;background:var(--green);color:white;font-size:12px;font-weight:650}
 
@@ -1016,7 +1017,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.8</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.5.9</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -3102,6 +3103,21 @@ async function renderAttachmentSection(parent,options) {
       const image=document.createElement("img");image.src=signed.signedUrl;image.alt=options.title;image.loading="lazy";
       figure.appendChild(image);
       addTextElement(figure,"small",new Date(attachment.created_at).toLocaleString("fr-FR"),"media-date");
+      if(options.canUpload){
+        const remove=addTextElement(figure,"button","Supprimer cette photo","media-delete");remove.type="button";
+        remove.addEventListener("click",async()=>{
+          if(!confirm("Supprimer définitivement cette photo ?"))return;
+          remove.disabled=true;remove.textContent="Suppression...";
+          const {error:deleteError}=await db.from("property_attachments").delete().eq("id",attachment.id);
+          if(deleteError){
+            alert("Impossible de supprimer la photo : "+deleteError.message);
+            remove.disabled=false;remove.textContent="Supprimer cette photo";return;
+          }
+          const {error:storageError}=await db.storage.from("propilot-private").remove([attachment.storage_path]);
+          await loadPhotos();
+          if(storageError)status.textContent="Photo retirée de la mission, mais le fichier n'a pas pu être nettoyé du stockage : "+storageError.message;
+        });
+      }
       gallery.appendChild(figure);
     }
   };
