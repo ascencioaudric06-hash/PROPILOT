@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.6.2 | Property Management System</title>
+<title>PROPILOT V2.6.3 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -344,6 +344,8 @@ main {
   margin-top:3px;
 }
 .cleaning-status-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0 15px}
+.cleaning-status-tabs.checkin-status-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.status-action.cancel-checkin-action{background:#f8e7e1;color:#9b4e39}
 .cleaning-status-tab{border:1px solid var(--border);border-radius:9px;padding:10px 5px;background:#fff;color:var(--green);font-size:12px;font-weight:700}
 .cleaning-status-tab.active{background:var(--green);border-color:var(--green);color:#fff}
 .cleaning-status {
@@ -1017,7 +1019,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.2</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.3</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -1903,6 +1905,7 @@ function addCalendarEvent(event) {
 function cleaningStatusLabel(status) {
   if (status === "in_progress") return "En cours";
   if (status === "completed") return "Terminé";
+  if (status === "cancelled") return "Annulé";
   return "À faire";
 }
 
@@ -2000,6 +2003,7 @@ async function loadCalendarEvents() {
 
     db.from("cleaning_jobs")
       .select("id,property_id,booking_id,title,mission_type,checkin_notes,cleaning_scope,scheduled_at,assigned_to,status,completed_at,created_by")
+      .neq("status","cancelled")
       .gte("scheduled_at",start + "T00:00:00")
       .lt("scheduled_at",nextMonth + "T00:00:00"),
 
@@ -2509,6 +2513,7 @@ function cleaningMessage(message,isError = false) {
 function cleaningStatusClass(status) {
   if (status === "in_progress") return "status-progress";
   if (status === "completed") return "status-completed";
+  if (status === "cancelled") return "status-cancelled";
   return "";
 }
 
@@ -2626,7 +2631,11 @@ async function renderMissionReportDownload(parent,o){
 
 
 async function updateCleaningStatus(job,status,button) {
- if(!job||!["in_progress","completed"].includes(status))return;
+ if(!job||!["in_progress","completed","cancelled"].includes(status))return;
+ if(status==="cancelled"){
+  if(job.mission_type!=="checkin"||!(currentUserIsOwner||currentUserIsAdmin)||!["pending","in_progress"].includes(job.status))return;
+  if(!confirm("Annuler ce check-in ? Il sera retiré des tâches actives, mais restera consultable dans l’historique. Aucune prestation ne sera ajoutée aux finances."))return;
+ }
  if(status==="completed"){
   const {data:tasks,error}=await db.from("cleaning_tasks").select("is_required,is_completed").eq("job_id",job.id);
   if(error){alert("Impossible de vérifier la checklist : "+error.message);return;}
@@ -2634,7 +2643,7 @@ async function updateCleaningStatus(job,status,button) {
   if(remaining){alert("Il reste "+remaining+" tâche(s) obligatoire(s) à cocher.");return;}
   if(!confirm("Confirmer la fin ? ProPilot va créer et archiver le compte rendu PDF avant de verrouiller la mission."))return;
  }
- const original=button.textContent;button.disabled=true;button.textContent=status==="completed"?"Création du rapport PDF...":"Enregistrement...";
+ const original=button.textContent;button.disabled=true;button.textContent=status==="completed"?"Création du rapport PDF...":status==="cancelled"?"Annulation...":"Enregistrement...";
  if(status==="completed"){
   try{await createMissionReport({kind:job.mission_type==="checkin"?"checkin":"cleaning",job});}
   catch(err){alert("La mission reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent=original;return;}
@@ -2922,10 +2931,13 @@ function renderCleaning(missionType = "cleaning") {
   const statusOptions = [
     {value:"pending",label:"À faire"},
     {value:"in_progress",label:"En cours"},
-    {value:"completed",label:"Terminés"}
+    {value:"completed",label:"Terminés"},
+    ...(isCheckinModule ? [{value:"cancelled",label:"Annulés"}] : [])
   ];
+  if (isCheckinModule) cleaningStatusTabs.classList.add("checkin-status-tabs");
   const renderCleaningList = () => {
     cleaningList.replaceChildren();
+    if (!statusOptions.some(option => option.value === selectedCleaningStatus)) selectedCleaningStatus = "pending";
     const filteredJobs = cleaningJobs.filter(job =>
       job.status === selectedCleaningStatus &&
       (job.mission_type || "cleaning") === missionType
@@ -2939,14 +2951,16 @@ function renderCleaning(missionType = "cleaning") {
     });
     if (!filteredJobs.length) {
       const emptyLabels = isCheckinModule
-        ? {pending:"Aucun check-in à faire.",in_progress:"Aucun check-in en cours.",completed:"Aucun check-in terminé."}
+        ? {pending:"Aucun check-in à faire.",in_progress:"Aucun check-in en cours.",completed:"Aucun check-in terminé.",cancelled:"Aucun check-in annulé."}
         : {pending:"Aucun ménage à faire.",in_progress:"Aucun ménage en cours.",completed:"Aucun ménage terminé."};
       addTextElement(cleaningList,"p",emptyLabels[selectedCleaningStatus],"empty");
       return;
     }
     filteredJobs.forEach(job => {
     const isCompleted = job.status === "completed";
-    const card = document.createElement(isCompleted ? "details" : "section");
+    const isCancelled = job.status === "cancelled";
+    const isLocked = isCompleted || isCancelled;
+    const card = document.createElement(isLocked ? "details" : "section");
     card.className = "cleaning-card";
     card.id = "notification-" + job.id;
 
@@ -2957,7 +2971,7 @@ function renderCleaning(missionType = "cleaning") {
       ? new Date(job.scheduled_at).toLocaleString("fr-FR")
       : "Date à définir";
 
-    if (isCompleted) {
+    if (isLocked) {
       const summary = document.createElement("summary");
       summary.className = "cleaning-summary";
       const summaryMain = document.createElement("div");
@@ -2984,7 +2998,7 @@ function renderCleaning(missionType = "cleaning") {
     if (job.mission_type !== "checkin" && job.exceptional_cleaning_notes) addTextElement(card,"div","Précisions ménage : " + job.exceptional_cleaning_notes,"cleaning-meta");
     if (job.mission_type !== "checkin" && job.maintenance_notes) addTextElement(card,"div","Petite maintenance : " + job.maintenance_notes,"cleaning-meta");
 
-    if (!isCompleted) {
+    if (!isLocked) {
       addTextElement(
         card,
         "span",
@@ -3015,6 +3029,12 @@ function renderCleaning(missionType = "cleaning") {
       });
     }
 
+    if (job.mission_type === "checkin" && !isLocked && (currentUserIsOwner || currentUserIsAdmin) && ["pending","in_progress"].includes(job.status)) {
+      const cancelButton = addTextElement(card,"button","Annuler le check-in","status-action cancel-checkin-action");
+      cancelButton.type = "button";
+      cancelButton.addEventListener("click",() => updateCleaningStatus(job,"cancelled",cancelButton));
+    }
+
     const taskArea = document.createElement("div");
     card.appendChild(taskArea);
     cleaningList.appendChild(card);
@@ -3031,9 +3051,9 @@ function renderCleaning(missionType = "cleaning") {
         checkinNotes.placeholder = "État du logement, équipements, propreté, anomalies constatées...";
         checkinNotes.value = job.checkin_notes || "";
         const canExecuteCheckin = currentUserIsOperations || currentUserIsAdmin;
-        checkinNotes.readOnly = isCompleted || !canExecuteCheckin;
+        checkinNotes.readOnly = isLocked || !canExecuteCheckin;
         taskArea.appendChild(checkinNotes);
-        if (!isCompleted && canExecuteCheckin) {
+        if (!isLocked && canExecuteCheckin) {
           const saveCheckinNotes = addTextElement(taskArea,"button","Enregistrer les observations","media-save");
           saveCheckinNotes.type = "button";
           saveCheckinNotes.addEventListener("click",async () => {
@@ -3044,7 +3064,7 @@ function renderCleaning(missionType = "cleaning") {
             saveCheckinNotes.disabled = false;
           });
         }
-        renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isCompleted && canExecuteCheckin});
+        renderAttachmentSection(taskArea,{propertyId:job.property_id,parentField:"booking_id",parentId:job.booking_id,category:"checkin",title:"Photos du check-in",canUpload:!isLocked && canExecuteCheckin});
       }
     } else {
       addTextElement(taskArea,"p","Chargement de la checklist...","empty");
