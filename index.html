@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.6.3 | Property Management System</title>
+<title>PROPILOT V2.6.4 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -4671,6 +4671,29 @@ async function loadFinance() {
             loadFinance();
           });
           card.appendChild(confirmButton);
+        }
+        if (currentUserIsAdmin && entry.payment_status === "unpaid") {
+          const directConfirmButton = document.createElement("button");
+          directConfirmButton.type = "button";
+          directConfirmButton.className = "primary";
+          directConfirmButton.style.marginTop = "8px";
+          directConfirmButton.textContent = "Confirmer que le virement est reçu";
+          directConfirmButton.addEventListener("click",async () => {
+            directConfirmButton.disabled = true;
+            directConfirmButton.textContent = "Confirmation…";
+            const {error} = await db.from("service_entries")
+              .update({payment_status:"paid",paid_at:new Date().toISOString()})
+              .eq("id",entry.id)
+              .eq("payment_status","unpaid");
+            if (error) {
+              interventionMessage(card,"Impossible de confirmer le règlement : " + error.message,true);
+              directConfirmButton.disabled = false;
+              directConfirmButton.textContent = "Confirmer que le virement est reçu";
+              return;
+            }
+            loadFinance();
+          });
+          card.appendChild(directConfirmButton);
         }
         monthDetails.appendChild(card);
       });
