@@ -4277,6 +4277,7 @@ async function buildFinancePdf(propertyName,entries,personName) {
     if(y>258){doc.addPage();y=18;}
     y=missionPdfSection(doc,(index+1)+". "+(entry.title||"Prestation"),y);
     y=missionPdfText(doc,"Date : "+(entry.performed_at?new Date(entry.performed_at).toLocaleDateString("fr-FR"):"Non renseignée"),18,y);
+    y=missionPdfText(doc,"Hébergement : "+(entry.property_name||propertyName),18,y);
     y=missionPdfText(doc,"Catégorie : "+(entry.category||"Prestation"),18,y);
     y=missionPdfText(doc,"Quantité : "+Number(entry.quantity||1),18,y);
     y=missionPdfText(doc,"Montant : "+rateMoney(entry.total_amount),18,y);
@@ -4460,120 +4461,106 @@ async function loadFinance() {
     return;
   }
 
-  const propertyGroups = new Map();
+  const propertyNameById = new Map(properties.map(property => [property.id,property.name]));
+  const monthGroups = new Map();
   entries.forEach(entry => {
-    const property = properties.find(item => item.id === entry.property_id);
-    const propertyKey = entry.property_id || "no-property";
-    if (!propertyGroups.has(propertyKey)) {
-      propertyGroups.set(propertyKey,{
-        name:property?.name || "Hébergement non renseigné",
-        entries:[]
-      });
-    }
-    propertyGroups.get(propertyKey).entries.push(entry);
+    const rawMonth = entry.payment_month || entry.performed_at;
+    const monthKey = rawMonth ? String(rawMonth).slice(0,7) : "date-inconnue";
+    if (!monthGroups.has(monthKey)) monthGroups.set(monthKey,[]);
+    monthGroups.get(monthKey).push(entry);
   });
 
-  propertyGroups.forEach(propertyGroup => {
-    const propertyEntries = propertyGroup.entries;
-    const propertyTotal = propertyEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
-    const propertyDue = propertyEntries
-      .filter(entry => entry.payment_status !== "paid")
-      .reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
-    const propertyCard = document.createElement("details");
-    propertyCard.className = "cleaning-card finance-property-group";
-    const propertySummary = document.createElement("summary");
-    const propertyHeading = document.createElement("div");
-    propertyHeading.className = "finance-group-heading";
-    const propertyName = document.createElement("strong");
-    propertyName.textContent = propertyGroup.name;
-    const propertyMeta = document.createElement("span");
-    propertyMeta.className = "cleaning-meta";
-    propertyMeta.textContent = propertyEntries.reduce((sum,entry) => sum + Number(entry.quantity || 1),0) + " prestation(s)";
-    propertyHeading.append(propertyName,propertyMeta);
-    const propertyAmount = document.createElement("div");
-    propertyAmount.className = "finance-group-amount";
-    propertyAmount.textContent = rateMoney(propertyTotal);
-    propertySummary.append(propertyHeading,propertyAmount);
-    propertyCard.appendChild(propertySummary);
-    if (propertyDue > 0) {
-      addTextElement(propertyCard,"div","Dont " + rateMoney(propertyDue) + " à régler","cleaning-meta");
-      const financePdfButton=document.createElement("button");
-      financePdfButton.type="button";
-      financePdfButton.className="primary";
-      financePdfButton.style.marginTop="12px";
-      financePdfButton.textContent="Télécharger le récapitulatif PDF à payer";
-      financePdfButton.addEventListener("click",async()=>{
-        const original=financePdfButton.textContent;
-        financePdfButton.disabled=true;
-        financePdfButton.textContent="Préparation du PDF…";
-        try{await buildFinancePdf(propertyGroup.name,propertyEntries,personName);}
-        catch(error){alert("Impossible de créer le récapitulatif PDF : "+(error?.message||error));}
-        finally{financePdfButton.disabled=false;financePdfButton.textContent=original;}
+  [...monthGroups.entries()].sort((a,b) => b[0].localeCompare(a[0])).forEach(([monthKey,monthEntries]) => {
+    const monthDate = monthKey === "date-inconnue" ? null : new Date(monthKey + "-01T12:00:00");
+    const monthName = monthDate && !Number.isNaN(monthDate.getTime())
+      ? monthDate.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})
+      : "Mois non renseigné";
+    const monthTotal = monthEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+    const monthDueEntries = monthEntries.filter(entry => entry.payment_status !== "paid");
+    const monthDue = monthDueEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+    const monthAllPaid = monthEntries.length > 0 && monthDueEntries.length === 0;
+    const monthDetails = document.createElement("details");
+    monthDetails.className = "cleaning-card finance-property-group";
+    const monthSummary = document.createElement("summary");
+    const monthHeading = document.createElement("div");
+    monthHeading.className = "finance-group-heading";
+    addTextElement(monthHeading,"strong",monthName.charAt(0).toLocaleUpperCase("fr-FR") + monthName.slice(1));
+    addTextElement(monthHeading,"span",monthEntries.length + (monthEntries.length > 1 ? " prestations · tous hébergements" : " prestation · tous hébergements"),"cleaning-meta");
+    const monthAmount = document.createElement("div");
+    monthAmount.className = "finance-group-amount";
+    monthAmount.textContent = rateMoney(monthTotal);
+    monthSummary.append(monthHeading,monthAmount);
+    monthDetails.appendChild(monthSummary);
+
+    const monthStatus = addTextElement(monthDetails,"span",
+      monthAllPaid ? "Mois réglé" : (monthDueEntries.length + " prestation(s) à régler · " + rateMoney(monthDue)),
+      "cleaning-status " + (monthAllPaid ? "status-completed" : "status-progress"));
+    monthStatus.style.marginTop = "10px";
+
+    if (monthDueEntries.length > 0) {
+      const pdfEntries = monthDueEntries.map(entry => ({
+        ...entry,
+        property_name: propertyNameById.get(entry.property_id) || "Hébergement non renseigné"
+      }));
+      const financePdfButton = document.createElement("button");
+      financePdfButton.type = "button";
+      financePdfButton.className = "primary";
+      financePdfButton.style.marginTop = "12px";
+      financePdfButton.textContent = "Télécharger le récapitulatif PDF à payer";
+      financePdfButton.addEventListener("click",async () => {
+        const original = financePdfButton.textContent;
+        financePdfButton.disabled = true;
+        financePdfButton.textContent = "Préparation du PDF…";
+        try { await buildFinancePdf("Tous les hébergements · " + monthName,pdfEntries,personName); }
+        catch(error) { alert("Impossible de créer le récapitulatif PDF : " + (error?.message || error)); }
+        finally { financePdfButton.disabled = false; financePdfButton.textContent = original; }
       });
-      propertyCard.appendChild(financePdfButton);
+      monthDetails.appendChild(financePdfButton);
     }
 
-    const monthGroups = new Map();
-    propertyEntries.forEach(entry => {
-      const rawMonth = entry.payment_month || entry.performed_at;
-      const parsedMonth = rawMonth ? String(rawMonth).slice(0,7) : "date-inconnue";
-      if (!monthGroups.has(parsedMonth)) monthGroups.set(parsedMonth,[]);
-      monthGroups.get(parsedMonth).push(entry);
+    if (!monthAllPaid && (currentUserIsAdmin || currentUserIsOperations || currentUserIsManager || isSharedAccount)) {
+      const monthEntryIds = monthEntries.map(entry => entry.id);
+      const confirmMonthButton = document.createElement("button");
+      confirmMonthButton.type = "button";
+      confirmMonthButton.className = "primary";
+      confirmMonthButton.style.marginTop = "10px";
+      confirmMonthButton.textContent = "Marquer le mois comme réglé";
+      confirmMonthButton.addEventListener("click",async () => {
+        if (!confirm("Confirmer que le règlement global de " + monthName + " a bien été reçu pour tous les hébergements ?")) return;
+        confirmMonthButton.disabled = true;
+        confirmMonthButton.textContent = "Enregistrement…";
+        const {error} = await db.from("service_entries")
+          .update({payment_status:"paid",paid_at:new Date().toISOString()})
+          .in("id",monthEntryIds);
+        if (error) {
+          interventionMessage(monthDetails,"Impossible d'enregistrer le règlement du mois : " + error.message,true);
+          confirmMonthButton.disabled = false;
+          confirmMonthButton.textContent = "Marquer le mois comme réglé";
+          return;
+        }
+        loadFinance();
+      });
+      monthDetails.appendChild(confirmMonthButton);
+    }
+
+    const propertyGroupsInMonth = new Map();
+    monthEntries.forEach(entry => {
+      const propertyName = propertyNameById.get(entry.property_id) || "Hébergement non renseigné";
+      if (!propertyGroupsInMonth.has(propertyName)) propertyGroupsInMonth.set(propertyName,[]);
+      propertyGroupsInMonth.get(propertyName).push(entry);
     });
 
-    [...monthGroups.entries()].sort((a,b) => b[0].localeCompare(a[0])).forEach(([monthKey,monthEntries]) => {
-      const monthDate = monthKey === "date-inconnue" ? null : new Date(monthKey + "-01T12:00:00");
-      const monthName = monthDate && !Number.isNaN(monthDate.getTime())
-        ? monthDate.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})
-        : "Mois non renseigné";
-      const monthTotal = monthEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
-      const monthDueEntries = monthEntries.filter(entry => entry.payment_status !== "paid");
-      const monthDue = monthDueEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
-      const monthAllPaid = monthEntries.length > 0 && monthDueEntries.length === 0;
-      const monthDetails = document.createElement("details");
-      monthDetails.className = "finance-service-group";
-      const monthSummary = document.createElement("summary");
-      const monthHeading = document.createElement("div");
-      monthHeading.className = "finance-group-heading";
-      addTextElement(monthHeading,"strong",monthName.charAt(0).toLocaleUpperCase("fr-FR") + monthName.slice(1));
-      addTextElement(monthHeading,"span",monthEntries.length + (monthEntries.length > 1 ? " prestations" : " prestation"),"cleaning-meta");
-      const monthAmount = document.createElement("div");
-      monthAmount.className = "finance-group-amount";
-      monthAmount.textContent = rateMoney(monthTotal);
-      monthSummary.append(monthHeading,monthAmount);
-      monthDetails.appendChild(monthSummary);
+    [...propertyGroupsInMonth.entries()].sort((a,b) => a[0].localeCompare(b[0],"fr")).forEach(([propertyName,propertyEntries]) => {
+      const propertySection = document.createElement("section");
+      propertySection.className = "finance-service-group";
+      const propertyHeader = document.createElement("div");
+      propertyHeader.className = "finance-group-heading";
+      addTextElement(propertyHeader,"strong",propertyName);
+      const propertyAmount = propertyEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+      addTextElement(propertyHeader,"span",rateMoney(propertyAmount),"cleaning-meta");
+      propertySection.appendChild(propertyHeader);
 
-      const monthStatus = addTextElement(monthDetails,"span",
-        monthAllPaid ? "Mois réglé" : (monthDueEntries.length + " prestation(s) à régler · " + rateMoney(monthDue)),
-        "cleaning-status " + (monthAllPaid ? "status-completed" : "status-progress"));
-      monthStatus.style.marginTop = "10px";
-
-      if (!monthAllPaid && (currentUserIsAdmin || currentUserIsOperations || currentUserIsManager || isSharedAccount)) {
-        const monthEntryIds = monthEntries.map(entry => entry.id);
-        const confirmMonthButton = document.createElement("button");
-        confirmMonthButton.type = "button";
-        confirmMonthButton.className = "primary";
-        confirmMonthButton.style.marginTop = "10px";
-        confirmMonthButton.textContent = "Marquer le mois comme réglé";
-        confirmMonthButton.addEventListener("click",async () => {
-          if (!confirm("Confirmer que le règlement global de " + monthName + " a bien été reçu pour " + propertyGroup.name + " ?")) return;
-          confirmMonthButton.disabled = true;
-          confirmMonthButton.textContent = "Enregistrement…";
-          const {error} = await db.from("service_entries")
-            .update({payment_status:"paid",paid_at:new Date().toISOString()})
-            .in("id",monthEntryIds);
-          if (error) {
-            interventionMessage(monthDetails,"Impossible d'enregistrer le règlement du mois : " + error.message,true);
-            confirmMonthButton.disabled = false;
-            confirmMonthButton.textContent = "Marquer le mois comme réglé";
-            return;
-          }
-          loadFinance();
-        });
-        monthDetails.appendChild(confirmMonthButton);
-      }
-
-      monthEntries.forEach(entry => {
+      propertyEntries.forEach(entry => {
         const card = document.createElement("section");
         card.className = "finance-entry";
         card.id = "notification-" + entry.id;
@@ -4586,15 +4573,15 @@ async function loadFinance() {
         if (entry.category && entry.category !== "Prestation") {
           addTextElement(card,"span",entry.category,"cleaning-status status-progress");
         }
-        if (isSharedAccount || isPropertyOwner) {
-          addTextElement(card,"div","Réalisée par : " + personName(entry.performed_by),"cleaning-meta");
-        }
+        addTextElement(card,"div","Réalisée par : " + personName(entry.performed_by),"cleaning-meta");
         if (entry.description) addTextElement(card,"p",entry.description,"intervention-description");
-        monthDetails.appendChild(card);
+        if (entry.payment_status === "paid") addTextElement(card,"span","Réglée","cleaning-status status-completed");
+        propertySection.appendChild(card);
       });
-      propertyCard.appendChild(monthDetails);
+      monthDetails.appendChild(propertySection);
     });
-    panel.appendChild(propertyCard);
+
+    panel.appendChild(monthDetails);
   });
 }
 
