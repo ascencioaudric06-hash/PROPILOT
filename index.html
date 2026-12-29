@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.6.5 | Property Management System</title>
+<title>PROPILOT V2.6.6 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1019,7 +1019,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.5</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.6</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -4263,32 +4263,74 @@ async function buildFinancePdf(propertyName,entries,personName) {
   const dueEntries=(entries||[]).filter(entry=>entry.payment_status!=="paid");
   const total=dueEntries.reduce((sum,entry)=>sum+Number(entry.total_amount||0),0);
   const date=new Date().toLocaleDateString("fr-FR");
+  const propertyGroups=new Map();
+  const classifyEntry=entry=>{
+    const title=String(entry.title||"Prestation").trim();
+    const normalized=title.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+    if(/menage.*villa/.test(normalized)) return {label:"Ménage villa",detail:""};
+    if(/menage.*chalet/.test(normalized)) return {label:"Ménage chalet",detail:""};
+    if(/check.?in|supplement check/.test(normalized)) return {label:"Check-in Villa + chalet",detail:""};
+    if(/trajet|deplacement/.test(normalized)) return {label:"Trajets",detail:""};
+    if(/parking|parcmetre/.test(normalized)) return {label:"Parkings",detail:""};
+    if(normalized.startsWith("achat ") || String(entry.category||"").toLowerCase()==="autres") {
+      return {label:"Achats et fournitures",detail:title};
+    }
+    if(normalized.startsWith("intervention :")) return {label:"Interventions",detail:title.replace(/^Intervention\s*:\s*/i,"")};
+    return {label:title,detail:""};
+  };
+  dueEntries.forEach(entry=>{
+    const property=entry.property_name||propertyName||"Hébergement non renseigné";
+    if(!propertyGroups.has(property)) propertyGroups.set(property,new Map());
+    const groups=propertyGroups.get(property);
+    const classified=classifyEntry(entry);
+    const key=classified.label+"|"+classified.detail;
+    if(!groups.has(key)) groups.set(key,{label:classified.label,detail:classified.detail,count:0,amount:0,people:new Set()});
+    const group=groups.get(key);
+    group.count+=Number(entry.quantity||1);
+    group.amount+=Number(entry.total_amount||0);
+    if(entry.performed_by) group.people.add(personName(entry.performed_by));
+  });
   let y=22;
+  const ensureSpace=needed=>{
+    if(y+needed>276){doc.addPage();y=18;}
+  };
+  const writeLine=(label,value,opts={})=>{
+    ensureSpace(opts.height||8);
+    doc.setFont("helvetica",opts.bold?"bold":"normal");
+    doc.setFontSize(opts.size||10);
+    doc.setTextColor(...(opts.color||[45,55,52]));
+    const lines=doc.splitTextToSize(String(label),opts.width||125);
+    doc.text(lines,18,y);
+    doc.setFont("helvetica",opts.bold?"bold":"normal");
+    doc.text(String(value),192,y,{align:"right"});
+    y+=Math.max(opts.height||7,lines.length*4.5);
+  };
   doc.setFillColor(23,59,50);doc.rect(0,0,210,43,"F");
   doc.setFont("helvetica","bold");doc.setFontSize(20);doc.setTextColor(255,255,255);doc.text("ProPilot",15,18);
-  doc.setFontSize(11);doc.setTextColor(220,201,158);doc.text("RÉCAPITULATIF FINANCIER",15,29);
+  doc.setFontSize(11);doc.setTextColor(220,201,158);doc.text("RÉCAPITULATIF FINANCIER MENSUEL",15,29);
   doc.setFontSize(9);doc.setTextColor(255,255,255);doc.text("Généré le "+date,15,36);
   y=missionPdfSection(doc,"DÉTAIL DES SOMMES À RÉGLER",54);
-  y=missionPdfText(doc,"Hébergement : "+propertyName,18,y,178,11);
-  y=missionPdfText(doc,"Nombre de lignes : "+dueEntries.length,18,y);
+  y=missionPdfText(doc,"Période : "+(propertyName||"Récapitulatif mensuel"),18,y,178,11);
+  y=missionPdfText(doc,"Nombre de lignes source : "+dueEntries.length,18,y);
   y=missionPdfText(doc,"Préparé par : "+(currentUserName||currentUser?.email||"Membre ProPilot"),18,y);
-  y+=3;
-  dueEntries.forEach((entry,index)=>{
-    if(y>258){doc.addPage();y=18;}
-    y=missionPdfSection(doc,(index+1)+". "+(entry.title||"Prestation"),y);
-    y=missionPdfText(doc,"Date : "+(entry.performed_at?new Date(entry.performed_at).toLocaleDateString("fr-FR"):"Non renseignée"),18,y);
-    y=missionPdfText(doc,"Hébergement : "+(entry.property_name||propertyName),18,y);
-    y=missionPdfText(doc,"Catégorie : "+(entry.category||"Prestation"),18,y);
-    y=missionPdfText(doc,"Quantité : "+Number(entry.quantity||1),18,y);
-    y=missionPdfText(doc,"Montant : "+rateMoney(entry.total_amount),18,y);
-    if(entry.description)y=missionPdfText(doc,"Descriptif : "+entry.description,18,y);
-    y=missionPdfText(doc,"Réalisée par : "+personName(entry.performed_by),18,y);
-    y+=2;
+  y+=4;
+  [...propertyGroups.entries()].sort((a,b)=>a[0].localeCompare(b[0],"fr")).forEach(([property,groups])=>{
+    ensureSpace(22);
+    y=missionPdfSection(doc,property.toLocaleUpperCase("fr-FR"),y);
+    [...groups.values()].sort((a,b)=>a.label.localeCompare(b.label,"fr")||a.detail.localeCompare(b.detail,"fr")).forEach(group=>{
+      const label=group.detail ? group.label+" : "+group.detail : group.label;
+      writeLine(label,rateMoney(group.amount),{bold:true,height:8});
+      doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(105,112,108);
+      ensureSpace(5);
+      doc.text("Quantité : "+group.count,22,y);
+      y+=5;
+    });
+    y+=3;
   });
-  if(y>255){doc.addPage();y=20;}
-  y=missionPdfSection(doc,"TOTAL À RÉGLER",y+3);
+  ensureSpace(22);
+  y=missionPdfSection(doc,"TOTAL GÉNÉRAL À RÉGLER",y+2);
   doc.setFont("helvetica","bold");doc.setFontSize(18);doc.setTextColor(23,59,50);doc.text(rateMoney(total),18,y+3);
-  const filename=("ProPilot-Finances-"+propertyName).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"");
+  const filename=("ProPilot-Finances-"+propertyName).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"");
   doc.save((filename||"ProPilot-Finances")+".pdf");
 }
 
