@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.6.8 | Property Management System</title>
+<title>PROPILOT V2.6.9 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1019,7 +1019,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.8</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.9</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2630,6 +2630,107 @@ async function renderMissionReportDownload(parent,o){
 }
 
 
+async function renderMissionExpenseControls(job,parent,kind) {
+  const section=document.createElement("section");
+  section.className="media-section mission-expense-section";
+  addTextElement(section,"h5",kind==="cleaning"?"Frais et achats du ménage":"Frais de déplacement et parking");
+  addTextElement(section,"p","Ces frais seront ajoutés séparément à vos finances mensuelles et rattachés à cette mission.","cleaning-meta");
+  parent.appendChild(section);
+  const linkField=kind==="cleaning"?"cleaning_job_id":"intervention_id";
+  const {data:existing,error}=await db.from("service_entries")
+    .select("id,title,category,quantity,total_amount,performed_at")
+    .eq(linkField,job.id)
+    .order("performed_at",{ascending:true});
+  if(error){addTextElement(section,"p","Impossible de charger les frais : "+error.message,"empty");return;}
+  const rows=existing||[];
+  const travelExists=rows.some(x=>/trajet|deplacement/i.test(x.title||""));
+  const expenseRows=rows.filter(x=>x.category!=="Prestation" && (x.category==="Trajets"||x.category==="Parkings"||x.category==="Autres"||/trajet|parking|parcmetre|achat/i.test(x.title||"")));
+  if(expenseRows.length){
+    const history=document.createElement("div");
+    history.className="mission-expense-history";
+    addTextElement(history,"strong","Frais déjà ajoutés");
+    expenseRows.forEach(item=>{
+      addTextElement(history,"div",(item.title||"Frais")+" · "+rateMoney(item.total_amount),"cleaning-meta");
+    });
+    section.appendChild(history);
+  }
+  const travelLabel=document.createElement("label");
+  travelLabel.className="task-row";
+  const travel=document.createElement("input");
+  travel.type="checkbox";
+  travel.checked=travelExists;
+  travel.disabled=travelExists;
+  travelLabel.appendChild(travel);
+  addTextElement(travelLabel,"span",travelExists?"Trajet ajouté · 15,00 €":"Ajouter un trajet · 15,00 €");
+  section.appendChild(travelLabel);
+
+  const parkingType=document.createElement("select");
+  parkingType.add(new Option("Parking","Parking"));
+  parkingType.add(new Option("Parcmètre","Parcmètre"));
+  const parkingAmount=document.createElement("input");
+  parkingAmount.type="number";parkingAmount.min="0.01";parkingAmount.step="0.01";
+  parkingAmount.placeholder="Montant en euros";
+  const parkingWrap=document.createElement("div");
+  parkingWrap.className="intervention-add-task";
+  parkingWrap.appendChild(parkingType);parkingWrap.appendChild(parkingAmount);
+  interventionField(section,"Ajouter un parking ou un parcmètre",parkingWrap);
+  const saveFees=addTextElement(section,"button","Enregistrer les frais","secondary-action");
+  saveFees.type="button";
+  saveFees.addEventListener("click",async()=>{
+    const amount=Number(parkingAmount.value);
+    if(!travel.checked&&!amount)return alert("Cochez le trajet ou saisissez un montant de parking.");
+    if(amount<0)return alert("Le montant du parking doit être positif.");
+    const entriesToAdd=[];
+    if(travel.checked&&!travelExists)entriesToAdd.push({title:"Trajet",category:"Trajets",amount:15});
+    if(amount>0)entriesToAdd.push({title:parkingType.value,category:"Parkings",amount});
+    saveFees.disabled=true;saveFees.textContent="Enregistrement...";
+    for(const item of entriesToAdd){
+      const payload={
+        property_id:job.property_id,performed_by:currentUser.id,created_by:currentUser.id,
+        title:item.title,description:"Frais ajoutés pendant la mission.",
+        pricing_mode:"task",quantity:1,unit_price:item.amount,total_amount:item.amount,
+        performed_at:new Date().toISOString(),status:"validated",payment_status:"unpaid",
+        category:item.category,[linkField]:job.id
+      };
+      const {error:insertError}=await db.from("service_entries").insert(payload);
+      if(insertError){alert("Impossible d'enregistrer "+item.title+" : "+insertError.message);saveFees.disabled=false;saveFees.textContent="Enregistrer les frais";return;}
+    }
+    await renderMissionExpenseControls(job,parent,kind);
+  });
+
+  if(kind==="cleaning"){
+    const purchaseForm=document.createElement("form");
+    purchaseForm.className="intervention-add-task";
+    addTextElement(purchaseForm,"strong","Achats et fournitures à rembourser");
+    const purchaseName=document.createElement("input");
+    purchaseName.placeholder="Ex. Madeleines, fraises Tagada...";
+    purchaseName.maxLength=100;purchaseName.required=true;
+    const purchaseAmount=document.createElement("input");
+    purchaseAmount.type="number";purchaseAmount.min="0.01";purchaseAmount.step="0.01";
+    purchaseAmount.placeholder="Prix payé (€)";purchaseAmount.required=true;
+    const addPurchase=addTextElement(purchaseForm,"button","Ajouter cet achat","secondary-action");
+    addPurchase.type="submit";
+    purchaseForm.appendChild(purchaseName);purchaseForm.appendChild(purchaseAmount);
+    purchaseForm.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const amount=Number(purchaseAmount.value);
+      if(!purchaseName.value.trim()||!Number.isFinite(amount)||amount<=0)return;
+      addPurchase.disabled=true;addPurchase.textContent="Enregistrement...";
+      const {error:insertError}=await db.from("service_entries").insert({
+        property_id:job.property_id,performed_by:currentUser.id,created_by:currentUser.id,
+        title:"Achat de "+purchaseName.value.trim(),
+        description:"Achat effectué pendant le ménage, à rembourser.",
+        pricing_mode:"task",quantity:1,unit_price:amount,total_amount:amount,
+        performed_at:new Date().toISOString(),status:"validated",payment_status:"unpaid",
+        category:"Autres",cleaning_job_id:job.id
+      });
+      if(insertError){alert("Impossible d'enregistrer cet achat : "+insertError.message);addPurchase.disabled=false;addPurchase.textContent="Ajouter cet achat";return;}
+      await renderMissionExpenseControls(job,parent,kind);
+    });
+    section.appendChild(purchaseForm);
+  }
+}
+
 async function updateCleaningStatus(job,status,button) {
  if(!job||!["in_progress","completed","cancelled"].includes(status))return;
  if(status==="cancelled"){
@@ -3069,6 +3170,11 @@ function renderCleaning(missionType = "cleaning") {
     } else {
       addTextElement(taskArea,"p","Chargement de la checklist...","empty");
       loadCleaningTasks(job,taskArea);
+      if(job.status==="in_progress" && (!currentUserIsOperations || job.assigned_to===currentUser.id)) {
+        const expenseArea=document.createElement("div");
+        card.appendChild(expenseArea);
+        renderMissionExpenseControls(job,expenseArea,"cleaning");
+      }
     }
 
     if (job.mission_type !== "checkin" && job.status !== "pending") {
@@ -3852,6 +3958,8 @@ function renderInterventions() {
           await loadInterventions();
         });
         details.appendChild(addTask);
+
+        renderMissionExpenseControls(job,details,"intervention");
 
         const notes = document.createElement("textarea");
         notes.rows = 3;
