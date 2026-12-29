@@ -4550,51 +4550,77 @@ async function loadFinance() {
       propertyCard.appendChild(financePdfButton);
     }
 
-    const serviceGroups = new Map();
+    const monthGroups = new Map();
     propertyEntries.forEach(entry => {
-      const serviceName = entry.title || "Prestation";
-      const serviceKey = serviceName.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr-FR").replace(/[^a-z0-9]/g,"");
-      if (!serviceGroups.has(serviceKey)) serviceGroups.set(serviceKey,{name:serviceName,entries:[]});
-      serviceGroups.get(serviceKey).entries.push(entry);
+      const rawMonth = entry.payment_month || entry.performed_at;
+      const parsedMonth = rawMonth ? String(rawMonth).slice(0,7) : "date-inconnue";
+      if (!monthGroups.has(parsedMonth)) monthGroups.set(parsedMonth,[]);
+      monthGroups.get(parsedMonth).push(entry);
     });
 
-    serviceGroups.forEach(serviceGroup => {
-      const serviceEntries = serviceGroup.entries;
-      const serviceName = serviceGroup.name;
-      const serviceTotal = serviceEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
-      const serviceDue = serviceEntries
-        .filter(entry => entry.payment_status !== "paid")
-        .reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
-      const serviceDetails = document.createElement("details");
-      serviceDetails.className = "finance-service-group";
-      const serviceSummary = document.createElement("summary");
-      const serviceHeading = document.createElement("div");
-      serviceHeading.className = "finance-group-heading";
-      const serviceTitle = document.createElement("strong");
-      serviceTitle.textContent = serviceName;
-      const serviceMeta = document.createElement("span");
-      serviceMeta.className = "cleaning-meta";
-      const serviceCount = serviceEntries.reduce((sum,entry) => sum + Number(entry.quantity || 1),0);
-      serviceMeta.textContent = serviceCount + (serviceCount > 1 ? " prestations" : " prestation");
-      serviceHeading.append(serviceTitle,serviceMeta);
-      const serviceAmount = document.createElement("div");
-      serviceAmount.className = "finance-group-amount";
-      serviceAmount.textContent = rateMoney(serviceTotal);
-      serviceSummary.append(serviceHeading,serviceAmount);
-      serviceDetails.appendChild(serviceSummary);
-      if (serviceDue > 0) {
-        addTextElement(serviceDetails,"div","Dont " + rateMoney(serviceDue) + " à régler","cleaning-meta");
+    [...monthGroups.entries()].sort((a,b) => b[0].localeCompare(a[0])).forEach(([monthKey,monthEntries]) => {
+      const monthDate = monthKey === "date-inconnue" ? null : new Date(monthKey + "-01T12:00:00");
+      const monthName = monthDate && !Number.isNaN(monthDate.getTime())
+        ? monthDate.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})
+        : "Mois non renseigné";
+      const monthTotal = monthEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+      const monthDueEntries = monthEntries.filter(entry => entry.payment_status !== "paid");
+      const monthDue = monthDueEntries.reduce((sum,entry) => sum + Number(entry.total_amount || 0),0);
+      const monthAllPaid = monthEntries.length > 0 && monthDueEntries.length === 0;
+      const monthDetails = document.createElement("details");
+      monthDetails.className = "finance-service-group";
+      const monthSummary = document.createElement("summary");
+      const monthHeading = document.createElement("div");
+      monthHeading.className = "finance-group-heading";
+      addTextElement(monthHeading,"strong",monthName.charAt(0).toLocaleUpperCase("fr-FR") + monthName.slice(1));
+      addTextElement(monthHeading,"span",monthEntries.length + (monthEntries.length > 1 ? " prestations" : " prestation"),"cleaning-meta");
+      const monthAmount = document.createElement("div");
+      monthAmount.className = "finance-group-amount";
+      monthAmount.textContent = rateMoney(monthTotal);
+      monthSummary.append(monthHeading,monthAmount);
+      monthDetails.appendChild(monthSummary);
+
+      const monthStatus = addTextElement(monthDetails,"span",
+        monthAllPaid ? "Mois réglé" : (monthDueEntries.length + " prestation(s) à régler · " + rateMoney(monthDue)),
+        "cleaning-status " + (monthAllPaid ? "status-completed" : "status-progress"));
+      monthStatus.style.marginTop = "10px";
+
+      if (!monthAllPaid && (currentUserIsAdmin || currentUserIsOperations || currentUserIsManager || isSharedAccount) &&
+          monthEntries.some(entry => entry.payment_status === "reported")) {
+        const reportedIds = monthEntries.filter(entry => entry.payment_status === "reported").map(entry => entry.id);
+        const confirmMonthButton = document.createElement("button");
+        confirmMonthButton.type = "button";
+        confirmMonthButton.className = "primary";
+        confirmMonthButton.style.marginTop = "10px";
+        confirmMonthButton.textContent = "Confirmer les virements reçus de ce mois";
+        confirmMonthButton.addEventListener("click",async () => {
+          confirmMonthButton.disabled = true;
+          confirmMonthButton.textContent = "Confirmation…";
+          const {error} = await db.from("service_entries")
+            .update({payment_status:"paid",paid_at:new Date().toISOString()})
+            .in("id",reportedIds)
+            .eq("payment_status","reported");
+          if (error) {
+            interventionMessage(monthDetails,"Impossible de confirmer les virements : " + error.message,true);
+            confirmMonthButton.disabled = false;
+            confirmMonthButton.textContent = "Confirmer les virements reçus de ce mois";
+            return;
+          }
+          loadFinance();
+        });
+        monthDetails.appendChild(confirmMonthButton);
       }
 
-      serviceEntries.forEach(entry => {
+      monthEntries.forEach(entry => {
         const card = document.createElement("section");
         card.className = "finance-entry";
         card.id = "notification-" + entry.id;
         const entryTop = document.createElement("div");
         entryTop.className = "finance-entry-top";
-        addTextElement(entryTop,"strong",rateMoney(entry.total_amount));
-        addTextElement(entryTop,"span",new Date(entry.performed_at).toLocaleDateString("fr-FR"),"cleaning-meta");
+        addTextElement(entryTop,"strong",entry.title || "Prestation");
+        addTextElement(entryTop,"span",rateMoney(entry.total_amount),"cleaning-meta");
         card.appendChild(entryTop);
+        addTextElement(card,"div",new Date(entry.performed_at).toLocaleDateString("fr-FR"),"cleaning-meta");
         if (entry.category && entry.category !== "Prestation") {
           addTextElement(card,"span",entry.category,"cleaning-status status-progress");
         }
@@ -4623,10 +4649,11 @@ async function loadFinance() {
           selectLabel.appendChild(document.createTextNode(" J'ai effectué ce virement"));
           card.appendChild(selectLabel);
         }
-        if ((currentUserIsAdmin || isSharedAccount) && entry.payment_status === "reported") {
+        if ((currentUserIsAdmin || currentUserIsOperations || currentUserIsManager || isSharedAccount) && entry.payment_status === "reported") {
           const confirmButton = document.createElement("button");
           confirmButton.type = "button";
           confirmButton.className = "primary";
+          confirmButton.style.marginTop = "8px";
           confirmButton.textContent = "Confirmer le virement reçu";
           confirmButton.addEventListener("click",async () => {
             confirmButton.disabled = true;
@@ -4645,9 +4672,9 @@ async function loadFinance() {
           });
           card.appendChild(confirmButton);
         }
-        serviceDetails.appendChild(card);
+        monthDetails.appendChild(card);
       });
-      propertyCard.appendChild(serviceDetails);
+      propertyCard.appendChild(monthDetails);
     });
     panel.appendChild(propertyCard);
   });
