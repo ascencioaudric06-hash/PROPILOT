@@ -4257,6 +4257,40 @@ function renderRates() {
   });
 }
 
+async function buildFinancePdf(propertyName,entries,personName) {
+  const JsPDF=await ensureMissionPdfLibrary();
+  const doc=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+  const dueEntries=(entries||[]).filter(entry=>entry.payment_status!=="paid");
+  const total=dueEntries.reduce((sum,entry)=>sum+Number(entry.total_amount||0),0);
+  const date=new Date().toLocaleDateString("fr-FR");
+  let y=22;
+  doc.setFillColor(23,59,50);doc.rect(0,0,210,43,"F");
+  doc.setFont("helvetica","bold");doc.setFontSize(20);doc.setTextColor(255,255,255);doc.text("ProPilot",15,18);
+  doc.setFontSize(11);doc.setTextColor(220,201,158);doc.text("RÉCAPITULATIF FINANCIER",15,29);
+  doc.setFontSize(9);doc.setTextColor(255,255,255);doc.text("Généré le "+date,15,36);
+  y=missionPdfSection(doc,"DÉTAIL DES SOMMES À RÉGLER",54);
+  y=missionPdfText(doc,"Hébergement : "+propertyName,18,y,178,11);
+  y=missionPdfText(doc,"Nombre de lignes : "+dueEntries.length,18,y);
+  y=missionPdfText(doc,"Préparé par : "+(currentUserName||currentUser?.email||"Membre ProPilot"),18,y);
+  y+=3;
+  dueEntries.forEach((entry,index)=>{
+    if(y>258){doc.addPage();y=18;}
+    y=missionPdfSection(doc,(index+1)+". "+(entry.title||"Prestation"),y);
+    y=missionPdfText(doc,"Date : "+(entry.performed_at?new Date(entry.performed_at).toLocaleDateString("fr-FR"):"Non renseignée"),18,y);
+    y=missionPdfText(doc,"Catégorie : "+(entry.category||"Prestation"),18,y);
+    y=missionPdfText(doc,"Quantité : "+Number(entry.quantity||1),18,y);
+    y=missionPdfText(doc,"Montant : "+rateMoney(entry.total_amount),18,y);
+    if(entry.description)y=missionPdfText(doc,"Descriptif : "+entry.description,18,y);
+    y=missionPdfText(doc,"Réalisée par : "+personName(entry.performed_by),18,y);
+    y+=2;
+  });
+  if(y>255){doc.addPage();y=20;}
+  y=missionPdfSection(doc,"TOTAL À RÉGLER",y+3);
+  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.setTextColor(23,59,50);doc.text(rateMoney(total),18,y+3);
+  const filename=("ProPilot-Finances-"+propertyName).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"");
+  doc.save((filename||"ProPilot-Finances")+".pdf");
+}
+
 async function loadFinance() {
   activeModule = "finance";
   showModulePage();
@@ -4500,6 +4534,20 @@ async function loadFinance() {
     propertyCard.appendChild(propertySummary);
     if (propertyDue > 0) {
       addTextElement(propertyCard,"div","Dont " + rateMoney(propertyDue) + " à régler","cleaning-meta");
+      const financePdfButton=document.createElement("button");
+      financePdfButton.type="button";
+      financePdfButton.className="primary";
+      financePdfButton.style.marginTop="12px";
+      financePdfButton.textContent="Télécharger le récapitulatif PDF à payer";
+      financePdfButton.addEventListener("click",async()=>{
+        const original=financePdfButton.textContent;
+        financePdfButton.disabled=true;
+        financePdfButton.textContent="Préparation du PDF…";
+        try{await buildFinancePdf(propertyGroup.name,propertyEntries,personName);}
+        catch(error){alert("Impossible de créer le récapitulatif PDF : "+(error?.message||error));}
+        finally{financePdfButton.disabled=false;financePdfButton.textContent=original;}
+      });
+      propertyCard.appendChild(financePdfButton);
     }
 
     const serviceGroups = new Map();
