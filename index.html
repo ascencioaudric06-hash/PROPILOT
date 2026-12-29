@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.6.6 | Property Management System</title>
+<title>PROPILOT V2.6.7 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1019,7 +1019,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.6</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.6.7</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -4284,11 +4284,11 @@ async function buildFinancePdf(propertyName,entries,personName) {
     const groups=propertyGroups.get(property);
     const classified=classifyEntry(entry);
     const key=classified.label+"|"+classified.detail;
-    if(!groups.has(key)) groups.set(key,{label:classified.label,detail:classified.detail,count:0,amount:0,people:new Set()});
+    if(!groups.has(key)) groups.set(key,{label:classified.label,detail:classified.detail,count:0,amount:0,dates:[]});
     const group=groups.get(key);
     group.count+=Number(entry.quantity||1);
     group.amount+=Number(entry.total_amount||0);
-    if(entry.performed_by) group.people.add(personName(entry.performed_by));
+    if(entry.performed_at){const performedDate=new Date(entry.performed_at);if(!Number.isNaN(performedDate.getTime())) group.dates.push(performedDate.toLocaleDateString("fr-FR"));}
   });
   let y=22;
   const ensureSpace=needed=>{
@@ -4324,6 +4324,13 @@ async function buildFinancePdf(propertyName,entries,personName) {
       ensureSpace(5);
       doc.text("Quantité : "+group.count,22,y);
       y+=5;
+      if(group.dates.length){
+        const dateLines=doc.splitTextToSize("Dates : "+group.dates.join(", "),168);
+        ensureSpace(dateLines.length*4+2);
+        doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(105,112,108);
+        doc.text(dateLines,22,y);
+        y+=dateLines.length*4+2;
+      }
     });
     y+=3;
   });
