@@ -2631,6 +2631,7 @@ async function renderMissionReportDownload(parent,o){
 
 
 async function renderMissionExpenseControls(job,parent,kind) {
+  parent.querySelector(".mission-expense-section")?.remove();
   const section=document.createElement("section");
   section.className="media-section mission-expense-section";
   addTextElement(section,"h5",kind==="cleaning"?"Frais et achats du ménage":"Frais de déplacement et parking");
