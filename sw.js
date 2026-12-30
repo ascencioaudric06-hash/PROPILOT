@@ -1,4 +1,4 @@
-// ProPilot V2.7 · révision du service worker pour forcer la mise à jour des PWA installées.
+// ProPilot V2.7.1 · révision du service worker pour forcer la mise à jour des PWA installées.
 const APP_PREFIX = "/PROPILOT/";
 const APP_URL = self.location.origin + APP_PREFIX;
 
