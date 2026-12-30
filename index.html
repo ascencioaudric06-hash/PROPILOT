@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ProPilot">
-<title>PROPILOT V2.7 | Property Management System</title>
+<title>PROPILOT V2.7.1 | Property Management System</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -1019,7 +1019,7 @@ button { touch-action:manipulation; }
   <header class="app-header">
     <div>
       <div class="header-brand">PRO<span>PILOT</span></div>
-      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.7</div>
+      <div class="header-sub">PROPERTY MANAGEMENT SYSTEM · V2.7.1</div>
     </div>
     <div class="header-actions">
       <button class="mode-toggle hidden" id="modeToggleButton" type="button">Passer en mode administrateur</button>
@@ -2735,58 +2735,37 @@ async function renderMissionExpenseControls(job,parent,kind) {
 async function updateCleaningStatus(job,status,button) {
  if(!job||!["in_progress","completed","cancelled"].includes(status))return;
  if(status==="cancelled"){
-  if(job.mission_type!=="checkin"||!(currentUserIsOwner||currentUserIsAdmin)||!["pending","in_progress"].includes(job.status))return;
-  if(!confirm("Annuler ce check-in ? Il sera retiré des tâches actives, mais restera consultable dans l’historique. Aucune prestation ne sera ajoutée aux finances."))return;
+
  }
- if(status==="completed"){
-  const {data:tasks,error}=await db.from("cleaning_tasks").select("is_required,is_completed").eq("job_id",job.id);
-  if(error){alert("Impossible de vérifier la checklist : "+error.message);return;}
-  const remaining=(tasks||[]).filter(t=>t.is_required&&!t.is_completed).length;
-  if(remaining){alert("Il reste "+remaining+" tâche(s) obligatoire(s) à cocher.");return;}
-  if(!confirm("Confirmer la fin ? ProPilot va créer et archiver le compte rendu PDF avant de verrouiller la mission."))return;
- }
- const original=button.textContent;button.disabled=true;button.textContent=status==="completed"?"Création du rapport PDF...":status==="cancelled"?"Annulation...":"Enregistrement...";
- if(status==="completed"){
-  try{await createMissionReport({kind:job.mission_type==="checkin"?"checkin":"cleaning",job});}
-  catch(err){alert("La mission reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent=original;return;}
-  if(job.mission_type!=="checkin" && job.mission_type!=="check-in"){
-   const machineEntries = job.cleaning_scope==="villa_full"
-    ? [
-       {title:"Machine à laver · Villa",quantity:3,total:6},
-       {title:"Machine à laver · Chalet",quantity:1,total:2}
-      ]
-    : job.cleaning_scope==="chalet_only"
-     ? [{title:"Machine à laver · Chalet",quantity:1,total:2}]
-     : [];
-   if(machineEntries.length){
-    const {data:existingMachines,error:machineLookupError}=await db.from("service_entries")
-     .select("id,title")
-     .eq("cleaning_job_id",job.id)
-     .in("title",machineEntries.map(item=>item.title));
-    if(machineLookupError){
-     alert("Le ménage reste en cours : impossible de vérifier les suppléments machines à laver. "+machineLookupError.message);
+ const {error}=await db.from("cleaning_jobs").update({status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",job.id);
+ if(error){alert("Impossible de modifier le statut : "+error.message+(status==="completed"?" Le PDF est archivé et sera réutilisé à la prochaine tentative.":""));button.disabled=false;button.textContent=original;return;}
+ if(status==="completed" && job.mission_type!=="checkin" && job.mission_type!=="check-in"){
+  const supplement=job.cleaning_scope==="chalet_only"
+   ? {amount:2,detail:"Supplément machines à laver : 1 machine chalet × 2,00 € = 2,00 €."}
+   : job.cleaning_scope==="villa_full"
+    ? {amount:8,detail:"Supplément machines à laver : 3 machines villa × 2,00 € = 6,00 € ; 1 machine chalet × 2,00 € = 2,00 €. Total : 8,00 €."}
+    : null;
+  if(supplement){
+   const {data:financeEntry,error:financeLookupError}=await db.from("service_entries")
+    .select("id,quantity,unit_price,description")
+    .eq("cleaning_job_id",job.id).maybeSingle();
+   if(financeLookupError || !financeEntry){
+    alert("Le ménage est terminé, mais le supplément machines n'a pas pu être intégré à sa ligne Finance : "+(financeLookupError?.message||"ligne financière introuvable")+".");
+    button.disabled=false;button.textContent=original;return;
+   }
+   const marker="Supplément machines à laver :";
+   if(!(financeEntry.description||"").includes(marker)){
+    const description=[financeEntry.description,supplement.detail].filter(Boolean).join("\\n");
+    const {error:financeUpdateError}=await db.from("service_entries")
+     .update({unit_price:Number(financeEntry.unit_price||0)+supplement.amount,description})
+     .eq("id",financeEntry.id);
+    if(financeUpdateError){
+     alert("Le ménage est terminé, mais le supplément machines n'a pas pu être ajouté à Finance : "+financeUpdateError.message);
      button.disabled=false;button.textContent=original;return;
-    }
-    const existingTitles=new Set((existingMachines||[]).map(item=>item.title));
-    for(const item of machineEntries){
-     if(existingTitles.has(item.title))continue;
-     const {error:machineInsertError}=await db.from("service_entries").insert({
-      property_id:job.property_id,performed_by:currentUser.id,created_by:currentUser.id,
-      title:item.title,description:"Supplément automatique machines à laver : "+item.quantity+" machine(s) à 2,00 €.",
-      pricing_mode:"task",quantity:item.quantity,unit_price:2,total_amount:item.total,
-      performed_at:new Date().toISOString(),status:"validated",payment_status:"unpaid",
-      category:"Prestation",cleaning_job_id:job.id
-     });
-     if(machineInsertError){
-      alert("Le ménage reste en cours : impossible d'ajouter "+item.title+". "+machineInsertError.message);
-      button.disabled=false;button.textContent=original;return;
-     }
     }
    }
   }
  }
- const {error}=await db.from("cleaning_jobs").update({status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",job.id);
- if(error){alert("Impossible de modifier le statut : "+error.message+(status==="completed"?" Le PDF est archivé et sera réutilisé à la prochaine tentative.":""));button.disabled=false;button.textContent=original;return;}
  selectedCleaningStatus=status;await loadCleaning(job.mission_type||"cleaning");
 }
 
@@ -4412,8 +4391,9 @@ async function buildFinancePdf(propertyName,entries,personName) {
   const classifyEntry=entry=>{
     const title=String(entry.title||"Prestation").trim();
     const normalized=title.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-    if(/menage.*villa/.test(normalized)) return {label:"Ménage villa",detail:""};
-    if(/menage.*chalet/.test(normalized)) return {label:"Ménage chalet",detail:""};
+    const machineDetail=/supplément machines à laver/i.test(entry.description||"") ? String(entry.description).split("\\n").slice(-1)[0] : "";
+    if(/menage.*villa/.test(normalized)) return {label:"Ménage villa",detail:machineDetail};
+    if(/menage.*chalet/.test(normalized)) return {label:"Ménage chalet",detail:machineDetail};
     if(/check.?in|supplement check/.test(normalized)) return {label:"Check-in Villa + chalet",detail:""};
     if(/trajet|deplacement/.test(normalized)) return {label:"Trajet",detail:"",separate:true};
     if(/parking|parcmetre/.test(normalized)) return {label:"Parking et parcmètre",detail:"",separate:true};
