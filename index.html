@@ -4406,7 +4406,7 @@ async function buildFinancePdf(propertyName,entries,personName) {
   const classifyEntry=entry=>{
     const title=String(entry.title||"Prestation").trim();
     const normalized=title.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-    const machineDetail=/supplément machines à laver/i.test(entry.description||"") ? String(entry.description).split("\\n").slice(-1)[0] : "";
+    const machineDetail=/supplément machines à laver/i.test(entry.description||"") ? String(entry.description).split("\n").slice(-1)[0] : "";
     if(/menage.*villa/.test(normalized)) return {label:"Ménage villa",detail:machineDetail};
     if(/menage.*chalet/.test(normalized)) return {label:"Ménage chalet",detail:machineDetail};
     if(/check.?in|supplement check/.test(normalized)) return {label:"Check-in Villa + chalet",detail:""};
