@@ -2735,7 +2735,22 @@ async function renderMissionExpenseControls(job,parent,kind) {
 async function updateCleaningStatus(job,status,button) {
  if(!job||!["in_progress","completed","cancelled"].includes(status))return;
  if(status==="cancelled"){
-
+  if(job.mission_type!=="checkin"||!(currentUserIsOwner||currentUserIsAdmin)||!["pending","in_progress"].includes(job.status))return;
+  if(!confirm("Annuler ce check-in ? Il sera retiré des tâches actives, mais restera consultable dans l’historique. Aucune prestation ne sera ajoutée aux finances."))return;
+ }
+ if(status==="completed"){
+  const {data:tasks,error}=await db.from("cleaning_tasks").select("is_required,is_completed").eq("job_id",job.id);
+  if(error){alert("Impossible de vérifier la checklist : "+error.message);return;}
+  const remaining=(tasks||[]).filter(t=>t.is_required&&!t.is_completed).length;
+  if(remaining){alert("Il reste "+remaining+" tâche(s) obligatoire(s) à cocher.");return;}
+  if(!confirm("Confirmer la fin ? ProPilot va créer et archiver le compte rendu PDF avant de verrouiller la mission."))return;
+ }
+ const original=button.textContent;
+ button.disabled=true;
+ button.textContent=status==="completed"?"Création du rapport PDF...":status==="cancelled"?"Annulation...":"Enregistrement...";
+ if(status==="completed"){
+  try{await createMissionReport({kind:job.mission_type==="checkin"?"checkin":"cleaning",job});}
+  catch(err){alert("La mission reste en cours car le PDF n'a pas pu être créé : "+err.message);button.disabled=false;button.textContent=original;return;}
  }
  const {error}=await db.from("cleaning_jobs").update({status,completed_at:status==="completed"?new Date().toISOString():null}).eq("id",job.id);
  if(error){alert("Impossible de modifier le statut : "+error.message+(status==="completed"?" Le PDF est archivé et sera réutilisé à la prochaine tentative.":""));button.disabled=false;button.textContent=original;return;}
@@ -2755,7 +2770,7 @@ async function updateCleaningStatus(job,status,button) {
    }
    const marker="Supplément machines à laver :";
    if(!(financeEntry.description||"").includes(marker)){
-    const description=[financeEntry.description,supplement.detail].filter(Boolean).join("\\n");
+    const description=[financeEntry.description,supplement.detail].filter(Boolean).join("\n");
     const {error:financeUpdateError}=await db.from("service_entries")
      .update({unit_price:Number(financeEntry.unit_price||0)+supplement.amount,description})
      .eq("id",financeEntry.id);
